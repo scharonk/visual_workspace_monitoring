@@ -175,14 +175,17 @@ def detect_reference_marker(frame, camera_matrix, dist_coeffs):
 			continue
 
 		cv2.aruco.drawDetectedMarkers(frame, [marker_corners], np.array([[marker_id]], dtype=np.int32))
-		rvec, tvec, _ = cv2.aruco.estimatePoseSingleMarkers(
-			[marker_corners],
-			REFERENCE_MARKER["marker_length"],
-			camera_matrix,
-			dist_coeffs,
-		)
-		rvec = rvec[0, 0]
-		tvec = tvec[0, 0]
+		half = REFERENCE_MARKER["marker_length"] / 2
+		obj_points = np.array([
+			[-half,  half, 0],
+			[ half,  half, 0],
+			[ half, -half, 0],
+			[-half, -half, 0]
+		], dtype=np.float32)
+		img_points = marker_corners[0].astype(np.float32)
+		_, rvec, tvec = cv2.solvePnP(obj_points, img_points, camera_matrix, dist_coeffs)
+		rvec = rvec.flatten()
+		tvec = tvec.flatten()
 		cv2.drawFrameAxes(
 			frame,
 			camera_matrix,

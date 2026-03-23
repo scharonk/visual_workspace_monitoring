@@ -49,14 +49,19 @@ def detect_robots_pose(frame, camera_matrix, dist_coeffs):
                 if marker_id == robot_id:
                     # Pose mit INDIVIDUELLER Markergröße schätzen
                     marker_length = robot_info["marker_length"]
-                    rvec, tvec, _ = cv2.aruco.estimatePoseSingleMarkers(
-                        [marker_corners],
-                        marker_length,
-                        camera_matrix,
-                        dist_coeffs
+                    half = marker_length / 2
+                    obj_points = np.array([
+                        [-half,  half, 0],
+                        [ half,  half, 0],
+                        [ half, -half, 0],
+                        [-half, -half, 0]
+                    ], dtype=np.float32)
+                    img_points = marker_corners[0].astype(np.float32)
+                    _, rvec, tvec = cv2.solvePnP(
+                        obj_points, img_points, camera_matrix, dist_coeffs
                     )
-                    rvec = rvec[0, 0]
-                    tvec = tvec[0, 0]
+                    rvec = rvec.flatten()
+                    tvec = tvec.flatten()
 
                     # Farbige Achsen zeichnen
                     axis_color = robot_info["color"]
