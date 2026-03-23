@@ -1,0 +1,12 @@
+# Core vision & ML
+numpy==2.4.3
+opencv-python==4.13.0.92
+ultralytics==8.4.20
+
+# Image processing
+Pillow==12.1.1
+scikit-image==0.26.0
+shapely==2.1.2
+
+# Intel RealSense (requires librealsense SDK: https://github.com/IntelRealSense/librealsense)
+pyrealsense2
