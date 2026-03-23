@@ -1,0 +1,39 @@
+{
+  "display": {
+    "max_width": 1600,
+    "max_height": 900
+  },
+  "reference_marker": {
+    "id": 2,
+    "dict": "DICT_4X4_250",
+    "marker_length": 0.06
+  },
+  "default_camera": {
+    "stream": {
+      "width": 1920,
+      "height": 1080,
+      "fps": 30
+    },
+    "enable_auto_exposure": true,
+    "enable_auto_white_balance": true,
+    "color_options": {
+      "brightness": 0,
+      "contrast": 50,
+      "saturation": 64,
+      "sharpness": 50
+    }
+  },
+  "cameras": {
+    "938422070973": {
+      "enable_auto_exposure": true,
+      "enable_auto_white_balance": true,
+      "color_options": {
+      }
+    },
+    "817412071371": {
+      "enable_auto_exposure": true,
+      "enable_auto_white_balance": true,
+      "color_options": {}
+    }
+  }
+}
