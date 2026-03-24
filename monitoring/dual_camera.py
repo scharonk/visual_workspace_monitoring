@@ -17,14 +17,13 @@ from realsense_stream import (
 	create_realsense_pipeline,
 	debug_print_intrinsics,
 	get_aligned_frames,
-	get_color_frame,
 	get_color_intrinsics,
 	intrinsics_to_opencv,
 	list_realsense_devices,
-	pixel_to_3d,
 )
 
 CONFIG_PATH = Path(__file__).with_name("camera_config.json")
+SLOT_MAP_PATH = Path(__file__).with_name("opentrons_slot_map.json")
 
 
 DISPLAY_MAX_WIDTH = 1600
@@ -39,6 +38,53 @@ INFO_LINE_HEIGHT = 28
 INFO_TOP_PADDING = 14
 INFO_BOTTOM_PADDING = 12
 INFO_MAX_LINES = 8
+OPENTRONS_ROBOT_ID = 10
+
+
+def load_slot_map(slot_map_path=SLOT_MAP_PATH):
+	"""
+	Laedt eine Deck-Slot-Map fuer den Opentrons-Roboter.
+	"""
+	if not slot_map_path.exists():
+		print(f"Hinweis: Slot-Map nicht gefunden: {slot_map_path} (Slot-Zuordnung deaktiviert)")
+		return None
+
+	with slot_map_path.open("r", encoding="utf-8") as handle:
+		slot_map = json.load(handle)
+
+	if not isinstance(slot_map.get("slots"), list):
+		print("Hinweis: Slot-Map ungueltig (slots fehlt oder ist keine Liste).")
+		return None
+
+	unit_name = str(slot_map.get("frame", {}).get("units", "meters")).strip().lower()
+	if unit_name in ("millimeter", "millimeters", "millimetre", "millimetres", "mm"):
+		unit_scale = 0.001
+	elif unit_name in ("meter", "meters", "metre", "metres", "m"):
+		unit_scale = 1.0
+	else:
+		print(f"Hinweis: Unbekannte Slot-Map-Einheit '{unit_name}', verwende meters.")
+		unit_scale = 1.0
+
+	matching = slot_map.setdefault("matching", {})
+	if "max_distance_mm" in matching:
+		matching["max_distance_m"] = float(matching["max_distance_mm"]) * 0.001
+	elif "max_distance_m" in matching:
+		matching["max_distance_m"] = float(matching["max_distance_m"])
+	else:
+		# Default: 25 mm
+		matching["max_distance_m"] = 0.025
+
+	# Normalisiere Daten fuer die Laufzeit immer in Metern.
+	for slot in slot_map["slots"]:
+		if "position_mm" in slot:
+			slot["position_m"] = np.asarray(slot["position_mm"], dtype=np.float32) * 0.001
+		elif "position_m" in slot:
+			slot["position_m"] = np.asarray(slot["position_m"], dtype=np.float32) * unit_scale
+		else:
+			print(f"Hinweis: Slot ohne Position ignoriert: {slot}")
+			slot["position_m"] = np.asarray([0.0, 0.0, 0.0], dtype=np.float32)
+
+	return slot_map
 
 
 def build_camera_context(device_info):
@@ -249,6 +295,51 @@ def update_wellplate_world_coordinates(wellplates, reference_pose):
 	return wellplates
 
 
+def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slot_map):
+	"""
+	Ordnet Wellplates den naechsten Opentrons-Deck-Slots zu.
+	Voraussetzung: Referenzmarker sichtbar, Opentrons-Roboter erkannt und Slot-Map geladen.
+	"""
+	if slot_map is None or reference_pose is None:
+		return wellplates
+
+	opentrons = robots.get(OPENTRONS_ROBOT_ID)
+	if opentrons is None:
+		return wellplates
+
+	world_from_camera = camera_to_world_transform(reference_pose)
+	camera_from_robot = pose_to_matrix(opentrons["rvec"], opentrons["tvec"])
+	world_from_robot = world_from_camera @ camera_from_robot
+	robot_from_world = invert_transform(world_from_robot)
+
+	max_distance = float(slot_map.get("matching", {}).get("max_distance_m", 0.025))
+	slots = slot_map.get("slots", [])
+	if not slots:
+		return wellplates
+
+	for wp in wellplates:
+		world_point = wp.get("tvec_world")
+		if world_point is None:
+			continue
+
+		plate_in_robot = transform_point(robot_from_world, world_point)
+		wp["tvec_robot"] = plate_in_robot
+
+		best_slot_id = None
+		best_distance = None
+		for slot in slots:
+			distance = float(np.linalg.norm(plate_in_robot - slot["position_m"]))
+			if best_distance is None or distance < best_distance:
+				best_distance = distance
+				best_slot_id = str(slot.get("id"))
+
+		if best_distance is not None and best_distance <= max_distance:
+			wp["slot_id"] = best_slot_id
+			wp["slot_distance_m"] = best_distance
+
+	return wellplates
+
+
 def build_info_panel(frame_width, lines):
 	"""
 	Erstellt einen Textbereich unter dem Video-Frame.
@@ -304,6 +395,12 @@ def annotate_frame(frame, depth_frame, camera):
 		depth_frame=depth_frame, rs_intr=camera["rs_intr"],
 	)
 	wellplates = update_wellplate_world_coordinates(wellplates, camera["reference_pose"])
+	wellplates = assign_wellplates_to_opentrons_slots(
+		wellplates,
+		robots,
+		camera["reference_pose"],
+		SLOT_MAP,
+	)
 
 	combined = cv2.addWeighted(frame_wellplate, 1.0, frame_robots, 0.5, 0)
 	combined = cv2.addWeighted(combined, 1.0, frame_reference, 0.35, 0)
@@ -330,7 +427,9 @@ def annotate_frame(frame, depth_frame, camera):
 		info_lines.append((text, (0, 80, 0)))
 
 	for wp in wellplates[:3]:
-		if "tvec_world" in wp:
+		if "slot_id" in wp:
+			text = f"{wp['class']} -> Opentrons Slot {wp['slot_id']} ({wp['slot_distance_m'] * 1000:.0f} mm)"
+		elif "tvec_world" in wp:
 			world = wp["tvec_world"]
 			text = f"{wp['class']} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
 		else:
@@ -382,6 +481,7 @@ def main():
 	global DISPLAY_MAX_WIDTH
 	global DISPLAY_MAX_HEIGHT
 	global REFERENCE_MARKER
+	global SLOT_MAP
 
 	RUNTIME_CONFIG = load_runtime_config()
 	DISPLAY_MAX_WIDTH = int(RUNTIME_CONFIG["display"].get("max_width", DISPLAY_MAX_WIDTH))
@@ -391,6 +491,7 @@ def main():
 	)
 
 	MODEL = load_wellplate_model()
+	SLOT_MAP = load_slot_map()
 
 	cameras = [build_camera_context(device) for device in selected_devices]
 	window_name = "Sterilbank Dual Camera"
@@ -430,4 +531,5 @@ def main():
 if __name__ == "__main__":
 	MODEL = None
 	RUNTIME_CONFIG = {}
+	SLOT_MAP = None
 	main()

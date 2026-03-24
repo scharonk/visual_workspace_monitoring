@@ -1,0 +1,25 @@
+{
+  "robot_name": "opentrons",
+  "frame": {
+    "name": "robot_base",
+    "units": "millimeters",
+    "axes": "x-right, y-forward, z-up"
+  },
+  "matching": {
+    "max_distance_mm": 25
+  },
+  "slots": [
+    { "id": "1", "position_mm": [-132.31, 68.075, 0] },
+    { "id": "2", "position_mm": [0, 68.075, 0] },
+    { "id": "3", "position_mm": [132.31, 68.075, 0] },
+    { "id": "4", "position_mm": [132, 158, 0] },
+    { "id": "5", "position_mm": [198, 158, 0] },
+    { "id": "6", "position_mm": [264, 158, 0] },
+    { "id": "7", "position_mm": [132, 95, 0] },
+    { "id": "8", "position_mm": [198, 95, 0] },
+    { "id": "9", "position_mm": [264, 95, 0] },
+    { "id": "10", "position_mm": [132, 32, 0] },
+    { "id": "11", "position_mm": [198, 32, 0] },
+    { "id": "12", "position_mm": [264, 32, 0] }
+  ]
+}
