@@ -11,4 +11,4 @@ for subset, files in [("train", train), ("val", val)]:
     for f in files:
         stem = os.path.splitext(f)[0]
         shutil.copy(f"dataset_prep/images/train/{f}", f"dataset/{subset}/images/{f}")
-        shutil.copy(f"dataset_prep/labels/{stem}.txt", f"dataset/{subset}/labels/{stem}.txt")
+        shutil.copy(f"dataset_prep/labels/train/{stem}.txt", f"dataset/{subset}/labels/{stem}.txt")
