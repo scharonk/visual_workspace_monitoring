@@ -4,8 +4,32 @@ from pathlib import Path
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff"}
 
+def resolve_sam_checkpoint() -> Path:
+    """Find a usable SAM checkpoint and fail fast on Git LFS pointer stubs."""
+    candidates = [
+        Path("sam_b.pt"),
+        Path("sam_vit_b_01ec64.pth"),
+        Path("dataset_prep/sam_b.pt"),
+    ]
+
+    for ckpt in candidates:
+        if not ckpt.exists() or not ckpt.is_file():
+            continue
+        first_line = ckpt.read_text(encoding="utf-8", errors="ignore").splitlines()[:1]
+        if first_line and first_line[0].startswith("version https://git-lfs.github.com/spec/v1"):
+            raise RuntimeError(
+                f"Checkpoint '{ckpt}' is a Git LFS pointer, not model data. "
+                "Run 'git lfs pull' in the repository root and try again."
+            )
+        return ckpt
+
+    raise FileNotFoundError(
+        "No SAM checkpoint found. Expected one of: sam_b.pt, sam_vit_b_01ec64.pth, dataset_prep/sam_b.pt"
+    )
+
+
 # Load a model
-model = SAM("sam_b.pt")
+model = SAM(str(resolve_sam_checkpoint()))
 
 # Display model information (optional)
 model.info()
