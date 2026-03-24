@@ -77,9 +77,10 @@ def create_realsense_pipeline(
     enable_auto_exposure=True,
     enable_auto_white_balance=True,
     color_options=None,
+    enable_depth=False,
 ):
     """
-    Startet eine RealSense-Pipeline mit einem RGB-Stream.
+    Startet eine RealSense-Pipeline mit einem RGB-Stream (optional + Depth).
     Gibt (pipeline, profile) zurück, damit wir später die Intrinsics aus dem Profil holen können.
     """
     pipeline = rs.pipeline()
@@ -89,6 +90,9 @@ def create_realsense_pipeline(
         config.enable_device(serial_number)
 
     config.enable_stream(rs.stream.color, width, height, rs.format.bgr8, fps)
+    if enable_depth:
+        # Use 0/0/0 so the SDK selects the best supported depth resolution.
+        config.enable_stream(rs.stream.depth, 0, 0, rs.format.z16, 0)
 
     profile = pipeline.start(config)
     _configure_color_sensor(
@@ -146,3 +150,40 @@ def debug_print_intrinsics(intr):
     print(f"  fx, fy         : {intr.fx:.3f}, {intr.fy:.3f}")
     print(f"  ppx, ppy       : {intr.ppx:.3f}, {intr.ppy:.3f}")
     print(f"  coeffs         : {intr.coeffs}")
+
+
+def create_depth_aligner():
+    """
+    Erstellt einen Aligner, der Depth-Frames in den Color-Frame-Koordinatenraum projiziert.
+    Muss einmal pro Kamera erstellt und bei jedem Frame wiederverwendet werden.
+    """
+    return rs.align(rs.stream.color)
+
+
+def get_aligned_frames(pipeline, aligner):
+    """
+    Liefert (color_image_ndarray, depth_frame) mit Tiefe ausgerichtet auf den Color-Frame.
+    Gibt (None, None) zurück, falls ein Frame fehlt.
+    """
+    frames = pipeline.wait_for_frames()
+    aligned = aligner.process(frames)
+    color_frame = aligned.get_color_frame()
+    depth_frame = aligned.get_depth_frame()
+    if not color_frame or not depth_frame:
+        return None, None
+    return np.asanyarray(color_frame.get_data()), depth_frame
+
+
+def pixel_to_3d(u, v, depth_frame, rs_intr):
+    """
+    Reprojects einen Pixel (u, v) anhand des Tiefenwerts in 3D-Kamerakoordinaten.
+
+    Returns:
+        np.ndarray([X, Y, Z], float32) in Metern im Kamerakoordinatensystem,
+        oder None wenn kein Tiefenwert vorliegt.
+    """
+    d = depth_frame.get_distance(int(u), int(v))
+    if d == 0.0:
+        return None
+    point = rs.rs2_deproject_pixel_to_point(rs_intr, [float(u), float(v)], d)
+    return np.array(point, dtype=np.float32)

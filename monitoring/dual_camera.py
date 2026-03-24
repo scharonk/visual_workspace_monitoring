@@ -13,14 +13,16 @@ from main import (
 )
 from realsense_stream import (
 	apply_color_sensor_options,
+	create_depth_aligner,
 	create_realsense_pipeline,
 	debug_print_intrinsics,
+	get_aligned_frames,
 	get_color_frame,
 	get_color_intrinsics,
 	intrinsics_to_opencv,
 	list_realsense_devices,
+	pixel_to_3d,
 )
-
 
 CONFIG_PATH = Path(__file__).with_name("camera_config.json")
 
@@ -52,6 +54,7 @@ def build_camera_context(device_info):
 		fps=int(stream.get("fps", 30)),
 		enable_auto_exposure=bool(camera_settings.get("enable_auto_exposure", True)),
 		enable_auto_white_balance=bool(camera_settings.get("enable_auto_white_balance", True)),
+		enable_depth=True,
 	)
 	apply_color_sensor_options(profile, camera_settings.get("color_options", {}))
 	intr = get_color_intrinsics(profile)
@@ -65,6 +68,8 @@ def build_camera_context(device_info):
 		"profile": profile,
 		"camera_matrix": camera_matrix,
 		"dist_coeffs": dist_coeffs,
+		"rs_intr": intr,
+		"aligner": create_depth_aligner(),
 		"reference_pose": None,
 	}
 
@@ -229,6 +234,21 @@ def update_world_coordinates(robots, reference_pose):
 	return robots
 
 
+def update_wellplate_world_coordinates(wellplates, reference_pose):
+	"""
+	Transformiert Wellplate-Positionen aus dem Kamerakoordinatensystem in das Referenzmarker-System.
+	Nur Detektionen mit vorhandenem tvec (d.h. gültiger Tiefenwert) werden transformiert.
+	"""
+	if reference_pose is None:
+		return wellplates
+
+	world_from_camera = camera_to_world_transform(reference_pose)
+	for wp in wellplates:
+		if wp.get("tvec") is not None:
+			wp["tvec_world"] = transform_point(world_from_camera, wp["tvec"])
+	return wellplates
+
+
 def build_info_panel(frame_width, lines):
 	"""
 	Erstellt einen Textbereich unter dem Video-Frame.
@@ -261,7 +281,7 @@ def build_info_panel(frame_width, lines):
 	return panel
 
 
-def annotate_frame(frame, camera):
+def annotate_frame(frame, depth_frame, camera):
 	"""
 	Führt auf einem Kamerabild dieselbe Auswertung aus wie im Single-Camera-Setup.
 	"""
@@ -279,7 +299,11 @@ def annotate_frame(frame, camera):
 		camera["dist_coeffs"],
 	)
 	robots = update_world_coordinates(robots, camera["reference_pose"])
-	frame_wellplate, wellplates = detect_wellplates(frame.copy(), MODEL, conf=WELLPLATE_CONF)
+	frame_wellplate, wellplates = detect_wellplates(
+		frame.copy(), MODEL, conf=WELLPLATE_CONF,
+		depth_frame=depth_frame, rs_intr=camera["rs_intr"],
+	)
+	wellplates = update_wellplate_world_coordinates(wellplates, camera["reference_pose"])
 
 	combined = cv2.addWeighted(frame_wellplate, 1.0, frame_robots, 0.5, 0)
 	combined = cv2.addWeighted(combined, 1.0, frame_reference, 0.35, 0)
@@ -306,7 +330,11 @@ def annotate_frame(frame, camera):
 		info_lines.append((text, (0, 80, 0)))
 
 	for wp in wellplates[:3]:
-		text = f"{wp['class']} @ {wp['center']}"
+		if "tvec_world" in wp:
+			world = wp["tvec_world"]
+			text = f"{wp['class']} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
+		else:
+			text = f"{wp['class']} @ {wp['center']}"
 		info_lines.append((text, (30, 30, 30)))
 
 	info_panel = build_info_panel(combined.shape[1], info_lines)
@@ -372,10 +400,10 @@ def main():
 		while True:
 			processed_frames = []
 			for camera in cameras:
-				frame = get_color_frame(camera["pipeline"])
-				if frame is None:
+				frame, depth_frame = get_aligned_frames(camera["pipeline"], camera["aligner"])
+				if frame is None or depth_frame is None:
 					break
-				processed_frames.append(annotate_frame(frame, camera))
+				processed_frames.append(annotate_frame(frame, depth_frame, camera))
 
 			if len(processed_frames) != len(cameras):
 				continue

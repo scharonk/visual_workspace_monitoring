@@ -9,6 +9,9 @@ from realsense_stream import (
     get_color_intrinsics,
     intrinsics_to_opencv,
     debug_print_intrinsics,
+    create_depth_aligner,
+    get_aligned_frames,
+    pixel_to_3d,
 )
 
 # -------------------------------
@@ -104,7 +107,7 @@ def load_wellplate_model():
     print("Klassen:", model.names)
     return model
 
-def detect_wellplates(frame, model, conf=WELLPLATE_CONF):
+def detect_wellplates(frame, model, conf=WELLPLATE_CONF, depth_frame=None, rs_intr=None):
     results = model.predict(
         source=frame,
         imgsz=640,
@@ -139,6 +142,11 @@ def detect_wellplates(frame, model, conf=WELLPLATE_CONF):
                 "conf": conf,
                 "bbox_xyxy": (float(x1), float(y1), float(x2), float(y2)),
                 "center": (center_x, center_y),
+                "tvec": (
+                    pixel_to_3d(center_x, center_y, depth_frame, rs_intr)
+                    if depth_frame is not None and rs_intr is not None
+                    else None
+                ),
             })
 
     return annotated, detections
@@ -168,18 +176,19 @@ def main():
     window_name = "Sterilbank: Roboter (ArUco) + Wellplates (YOLO)"
     cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
-    pipeline, profile = create_realsense_pipeline()
+    pipeline, profile = create_realsense_pipeline(enable_depth=True)
     intr = get_color_intrinsics(profile)
     debug_print_intrinsics(intr)
     camera_matrix, dist_coeffs = intrinsics_to_opencv(intr)
 
     wellplate_model = load_wellplate_model()
+    aligner = create_depth_aligner()
 
     try:
         frame_idx = 0
         while True:
-            frame = get_color_frame(pipeline)
-            if frame is None:
+            frame, depth_frame = get_aligned_frames(pipeline, aligner)
+            if frame is None or depth_frame is None:
                 continue
             frame_idx += 1
 
@@ -187,7 +196,10 @@ def main():
             frame_robots, robots = detect_robots_pose(frame.copy(), camera_matrix, dist_coeffs)
 
             # 2) Wellplates
-            frame_wellplate, wellplates = detect_wellplates(frame.copy(), wellplate_model, conf=WELLPLATE_CONF)
+            frame_wellplate, wellplates = detect_wellplates(
+                frame.copy(), wellplate_model, conf=WELLPLATE_CONF,
+                depth_frame=depth_frame, rs_intr=intr,
+            )
 
             # 3) Kombination: YOLO-Bild als Basis, Roboter-Overlays drüber
             combined = frame_wellplate
@@ -205,7 +217,11 @@ def main():
             # Optional: Wellplate-Zentren auflisten
             y = 60
             for wp in wellplates[:3]:
-                text = f"{wp['class']} @ {wp['center']}"
+                if wp.get("tvec") is not None:
+                    t = wp["tvec"]
+                    text = f"{wp['class']} 3D=({t[0]:.3f},{t[1]:.3f},{t[2]:.3f})m"
+                else:
+                    text = f"{wp['class']} @ {wp['center']}"
                 cv2.putText(combined, text,
                             (10, y),
                             cv2.FONT_HERSHEY_SIMPLEX, 1,
