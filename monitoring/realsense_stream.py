@@ -46,6 +46,7 @@ def _configure_color_sensor(profile, enable_auto_exposure=True, enable_auto_whit
     color_sensor = _find_color_sensor(profile.get_device())
     if enable_auto_exposure:
         _set_sensor_option_if_supported(color_sensor, rs.option.enable_auto_exposure, 1)
+        # _set_sensor_option_if_supported(color_sensor, rs.option.exposure, 10)  # Optional: Startwert für Belichtungszeit
     if enable_auto_white_balance:
         _set_sensor_option_if_supported(color_sensor, rs.option.enable_auto_white_balance, 1)
 

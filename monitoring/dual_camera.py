@@ -38,7 +38,7 @@ INFO_LINE_HEIGHT = 28
 INFO_TOP_PADDING = 14
 INFO_BOTTOM_PADDING = 12
 INFO_MAX_LINES = 8
-OPENTRONS_ROBOT_ID = 10
+OPENTRONS_ROBOT_ID = 4
 
 
 def load_slot_map(slot_map_path=SLOT_MAP_PATH):
@@ -316,7 +316,7 @@ def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slo
 	slots = slot_map.get("slots", [])
 	if not slots:
 		return wellplates
-
+	
 	for wp in wellplates:
 		world_point = wp.get("tvec_world")
 		if world_point is None:
@@ -365,9 +365,7 @@ def build_info_panel(frame_width, lines):
 			color,
 			2,
 		)
-		y += INFO_LINE_HEIGHT
-
-	# Restliche Zeilen als Leerraum behalten, damit die Panel-Hoehe konstant bleibt.
+		y += INFO_LINE_HEIGHT # Restliche Zeilen als Leerraum behalten, damit die Panel-Hoehe konstant bleibt.
 
 	return panel
 
