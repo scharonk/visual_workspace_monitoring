@@ -19,11 +19,11 @@ from realsense_stream import (
 # -------------------------------
 
 ROBOTERS = {
-    # Opentrons: z.B. 6x6_250, ID 10, 18mm
-    10: {
+    # Opentrons: z.B. 6x6_250, ID 4, 19.5mm
+    4: {
         "name": "Opentrons",
         "dict": cv2.aruco.DICT_4X4_250,
-        "marker_length": 0.018,  # 18 mm
+        "marker_length": 0.0195,  # 19.5 mm
         "color": (0, 255, 0)     # Grün
     },
     # Zweiter Roboter: z.B. 4x4_250, ID 0, 25mm
