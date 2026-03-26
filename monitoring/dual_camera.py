@@ -301,10 +301,12 @@ def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slo
 	Voraussetzung: Referenzmarker sichtbar, Opentrons-Roboter erkannt und Slot-Map geladen.
 	"""
 	if slot_map is None or reference_pose is None:
+		print("Hinweis: Slot-Zuordnung deaktiviert (fehlende Slot-Map oder Referenzmarker).")
 		return wellplates
 
 	opentrons = robots.get(OPENTRONS_ROBOT_ID)
 	if opentrons is None:
+		print("Hinweis: Slot-Zuordnung deaktiviert (Opentrons-Roboter nicht erkannt).")
 		return wellplates
 
 	world_from_camera = camera_to_world_transform(reference_pose)
@@ -315,6 +317,7 @@ def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slo
 	max_distance = float(slot_map.get("matching", {}).get("max_distance_m", 0.025))
 	slots = slot_map.get("slots", [])
 	if not slots:
+		print("Hinweis: Slot-Zuordnung deaktiviert (keine Slots in der Slot-Map).")
 		return wellplates
 	
 	for wp in wellplates:
@@ -365,7 +368,7 @@ def build_info_panel(frame_width, lines):
 			color,
 			2,
 		)
-		y += INFO_LINE_HEIGHT # Restliche Zeilen als Leerraum behalten, damit die Panel-Hoehe konstant bleibt.
+		y += INFO_LINE_HEIGHT 
 
 	return panel
 
