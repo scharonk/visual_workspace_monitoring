@@ -298,26 +298,28 @@ def update_wellplate_world_coordinates(wellplates, reference_pose):
 def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slot_map):
 	"""
 	Ordnet Wellplates den naechsten Opentrons-Deck-Slots zu.
-	Voraussetzung: Referenzmarker sichtbar, Opentrons-Roboter erkannt und Slot-Map geladen.
+	Voraussetzung: Referenzmarker sichtbar, Opentrons-Roboter erkannt (oder gecacht) und Slot-Map geladen.
 	"""
+	global ROBOT_FROM_WORLD_CACHE
+
 	if slot_map is None or reference_pose is None:
-		print("Hinweis: Slot-Zuordnung deaktiviert (fehlende Slot-Map oder Referenzmarker).")
 		return wellplates
 
 	opentrons = robots.get(OPENTRONS_ROBOT_ID)
-	if opentrons is None:
-		print("Hinweis: Slot-Zuordnung deaktiviert (Opentrons-Roboter nicht erkannt).")
+	if opentrons is not None:
+		world_from_camera = camera_to_world_transform(reference_pose)
+		camera_from_robot = pose_to_matrix(opentrons["rvec"], opentrons["tvec"])
+		world_from_robot = world_from_camera @ camera_from_robot
+		ROBOT_FROM_WORLD_CACHE = invert_transform(world_from_robot)
+
+	if ROBOT_FROM_WORLD_CACHE is None:
 		return wellplates
 
-	world_from_camera = camera_to_world_transform(reference_pose)
-	camera_from_robot = pose_to_matrix(opentrons["rvec"], opentrons["tvec"])
-	world_from_robot = world_from_camera @ camera_from_robot
-	robot_from_world = invert_transform(world_from_robot)
+	robot_from_world = ROBOT_FROM_WORLD_CACHE
 
 	max_distance = float(slot_map.get("matching", {}).get("max_distance_m", 0.025))
 	slots = slot_map.get("slots", [])
 	if not slots:
-		print("Hinweis: Slot-Zuordnung deaktiviert (keine Slots in der Slot-Map).")
 		return wellplates
 	
 	for wp in wellplates:
@@ -483,6 +485,7 @@ def main():
 	global DISPLAY_MAX_HEIGHT
 	global REFERENCE_MARKER
 	global SLOT_MAP
+	global ROBOT_FROM_WORLD_CACHE
 
 	RUNTIME_CONFIG = load_runtime_config()
 	DISPLAY_MAX_WIDTH = int(RUNTIME_CONFIG["display"].get("max_width", DISPLAY_MAX_WIDTH))
@@ -533,4 +536,5 @@ if __name__ == "__main__":
 	MODEL = None
 	RUNTIME_CONFIG = {}
 	SLOT_MAP = None
+	ROBOT_FROM_WORLD_CACHE = None
 	main()
