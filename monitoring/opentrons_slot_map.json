@@ -6,7 +6,7 @@
     "axes": "x-right, y-forward, z-up"
   },
   "matching": {
-    "max_distance_mm": 25
+    "max_distance_mm": 250
   },
   "slots": [
     { "id": "1", "position_mm": [-132.31, 68.075, 0] },
