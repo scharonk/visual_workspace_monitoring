@@ -1,5 +1,5 @@
 train: /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/dataset/train/images
 val:   /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/dataset/val/images
 
-nc: 5
-names: ["well_plate_6", "well_plate_96", "tip_rack", "deck", "tip"]
+nc: 3
+names: ["well_plate", "tip_rack", "deck"]

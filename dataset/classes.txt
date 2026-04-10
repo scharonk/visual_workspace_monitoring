@@ -1,5 +1,3 @@
-well_plate_6
-well_plate_96
+well_plate
 tip_rack
 deck
-tip
