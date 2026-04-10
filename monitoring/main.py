@@ -107,6 +107,90 @@ def load_wellplate_model():
     print("Klassen:", model.names)
     return model
 
+
+def _segment_detection_fallback(frame, bbox_xyxy):
+    """
+    Fallback-Segmentierung innerhalb der YOLO-Bounding-Box,
+    falls das Modell selbst keine Masken liefert.
+    """
+    height, width = frame.shape[:2]
+    x1, y1, x2, y2 = [int(round(v)) for v in bbox_xyxy]
+    x1 = max(0, min(x1, width - 1))
+    y1 = max(0, min(y1, height - 1))
+    x2 = max(0, min(x2, width))
+    y2 = max(0, min(y2, height))
+
+    if x2 - x1 < 8 or y2 - y1 < 8:
+        return None
+
+    roi = frame[y1:y2, x1:x2]
+    mask = np.zeros(roi.shape[:2], np.uint8)
+    bgd_model = np.zeros((1, 65), np.float64)
+    fgd_model = np.zeros((1, 65), np.float64)
+    rect = (1, 1, max(1, roi.shape[1] - 2), max(1, roi.shape[0] - 2))
+
+    try:
+        cv2.grabCut(roi, mask, rect, bgd_model, fgd_model, 2, cv2.GC_INIT_WITH_RECT)
+    except cv2.error:
+        return None
+
+    fg_mask = np.where(
+        (mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD),
+        1,
+        0,
+    ).astype(np.uint8)
+
+    if not np.any(fg_mask):
+        return None
+
+    full_mask = np.zeros((height, width), dtype=np.uint8)
+    full_mask[y1:y2, x1:x2] = fg_mask
+    return full_mask
+
+
+def _mask_to_center_and_contour(mask, frame_shape):
+    if mask is None:
+        return None, None, 0
+
+    binary = np.asarray(mask)
+    if binary.ndim > 2:
+        binary = np.squeeze(binary)
+    if binary.ndim != 2:
+        return None, None, 0
+
+    if binary.shape != frame_shape[:2]:
+        binary = cv2.resize(
+            binary.astype(np.float32),
+            (frame_shape[1], frame_shape[0]),
+            interpolation=cv2.INTER_NEAREST,
+        )
+
+    binary = (binary > 0.5).astype(np.uint8)
+    if not np.any(binary):
+        return None, None, 0
+
+    kernel = np.ones((5, 5), np.uint8)
+    binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel)
+    binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel)
+
+    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    if not contours:
+        return None, None, int(binary.sum())
+
+    contour = max(contours, key=cv2.contourArea)
+    moments = cv2.moments(contour)
+    if moments["m00"] != 0:
+        center = (
+            int(moments["m10"] / moments["m00"]),
+            int(moments["m01"] / moments["m00"]),
+        )
+    else:
+        x, y, w, h = cv2.boundingRect(contour)
+        center = (x + w // 2, y + h // 2)
+
+    return center, contour, int(cv2.contourArea(contour))
+
+
 def detect_wellplates(frame, model, conf=WELLPLATE_CONF, depth_frame=None, rs_intr=None):
     results = model.predict(
         source=frame,
@@ -115,39 +199,74 @@ def detect_wellplates(frame, model, conf=WELLPLATE_CONF, depth_frame=None, rs_in
         verbose=False,
         device="cpu",
     )
-    annotated = results[0].plot()
-    boxes = results[0].boxes
+    result = results[0]
+    annotated = result.plot()
+    boxes = result.boxes
+    masks = result.masks.data if result.masks is not None else None
     detections = []
 
     if boxes is not None:
         class_names = model.names
-        for box in boxes:
+        overlay = annotated.copy()
+
+        for idx, box in enumerate(boxes):
             cls_id = int(box.cls[0])
-            conf = float(box.conf[0])
+            score = float(box.conf[0])
             cls_name = class_names[cls_id]
 
             x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-            center_x = int((x1 + x2) / 2)
-            center_y = int((y1 + y2) / 2)
+            bbox_center = (int((x1 + x2) / 2), int((y1 + y2) / 2))
 
-            info = f"{cls_name} {conf:.2f}"
-            cv2.putText(annotated, info,
-                        (int(x1), int(y1) - 10),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1,
-                        (255, 255, 0), 2)
-            cv2.circle(annotated, (center_x, center_y), 5, (255, 0, 255), -1)
+            raw_mask = None
+            if masks is not None and idx < len(masks):
+                raw_mask = masks[idx].cpu().numpy()
+            else:
+                raw_mask = _segment_detection_fallback(frame, (x1, y1, x2, y2))
+
+            center, contour, area_px = _mask_to_center_and_contour(raw_mask, frame.shape)
+            if center is None:
+                center = bbox_center
+
+            if contour is not None and len(contour) >= 3:
+                cv2.drawContours(overlay, [contour], -1, (0, 200, 255), thickness=cv2.FILLED)
+                cv2.drawContours(annotated, [contour], -1, (0, 170, 255), 2)
+
+            info = f"{cls_name} {score:.2f}"
+            cv2.putText(
+                annotated,
+                info,
+                (int(x1), int(y1) - 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                1,
+                (255, 255, 0),
+                2,
+            )
+            cv2.circle(annotated, center, 6, (255, 0, 255), -1)
+            cv2.putText(
+                annotated,
+                f"mid={center}",
+                (center[0] + 10, center[1] + 10),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.6,
+                (255, 0, 255),
+                2,
+            )
 
             detections.append({
                 "class": cls_name,
-                "conf": conf,
+                "conf": score,
                 "bbox_xyxy": (float(x1), float(y1), float(x2), float(y2)),
-                "center": (center_x, center_y),
+                "bbox_center": bbox_center,
+                "center": center,
+                "mask_area_px": area_px,
                 "tvec": (
-                    pixel_to_3d(center_x, center_y, depth_frame, rs_intr)
+                    pixel_to_3d(center[0], center[1], depth_frame, rs_intr)
                     if depth_frame is not None and rs_intr is not None
                     else None
                 ),
             })
+
+        annotated = cv2.addWeighted(overlay, 0.2, annotated, 0.8, 0)
 
     return annotated, detections
 

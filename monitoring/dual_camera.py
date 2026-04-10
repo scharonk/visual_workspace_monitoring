@@ -74,6 +74,11 @@ def load_slot_map(slot_map_path=SLOT_MAP_PATH):
 		# Default: 25 mm
 		matching["max_distance_m"] = 0.025
 
+	use_xy_only = matching.get("use_xy_only", True)
+	if isinstance(use_xy_only, str):
+		use_xy_only = use_xy_only.strip().lower() not in ("0", "false", "no")
+	matching["use_xy_only"] = bool(use_xy_only)
+
 	# Normalisiere Daten fuer die Laufzeit immer in Metern.
 	for slot in slot_map["slots"]:
 		if "position_mm" in slot:
@@ -282,22 +287,25 @@ def update_world_coordinates(robots, reference_pose):
 
 def update_wellplate_world_coordinates(wellplates, reference_pose):
 	"""
-	Transformiert Wellplate-Positionen aus dem Kamerakoordinatensystem in das Referenzmarker-System.
-	Nur Detektionen mit vorhandenem tvec (d.h. gültiger Tiefenwert) werden transformiert.
+	Transformiert den berechneten Wellplate-Mittelpunkt aus dem Kamerakoordinatensystem
+	in das Referenzmarker-/Weltkoordinatensystem.
 	"""
 	if reference_pose is None:
 		return wellplates
 
 	world_from_camera = camera_to_world_transform(reference_pose)
 	for wp in wellplates:
-		if wp.get("tvec") is not None:
-			wp["tvec_world"] = transform_point(world_from_camera, wp["tvec"])
+		center_tvec = wp.get("tvec")
+		if center_tvec is not None:
+			center_world = transform_point(world_from_camera, center_tvec)
+			wp["center_world"] = center_world
+			wp["tvec_world"] = center_world
 	return wellplates
 
 
 def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slot_map):
 	"""
-	Ordnet Wellplates den naechsten Opentrons-Deck-Slots zu.
+	Ordnet Wellplates anhand ihres segmentierten Mittelpunkts dem naechsten Opentrons-Deck-Slot zu.
 	Voraussetzung: Referenzmarker sichtbar, Opentrons-Roboter erkannt (oder gecacht) und Slot-Map geladen.
 	"""
 	global ROBOT_FROM_WORLD_CACHE
@@ -316,24 +324,30 @@ def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slo
 		return wellplates
 
 	robot_from_world = ROBOT_FROM_WORLD_CACHE
-
-	max_distance = float(slot_map.get("matching", {}).get("max_distance_m", 0.025))
+	matching = slot_map.get("matching", {})
+	max_distance = float(matching.get("max_distance_m", 0.025))
+	use_xy_only = bool(matching.get("use_xy_only", True))
 	slots = slot_map.get("slots", [])
 	if not slots:
 		return wellplates
 	
 	for wp in wellplates:
-		world_point = wp.get("tvec_world")
+		world_point = wp.get("center_world", wp.get("tvec_world"))
 		if world_point is None:
 			continue
 
-		plate_in_robot = transform_point(robot_from_world, world_point)
-		wp["tvec_robot"] = plate_in_robot
+		center_in_robot = transform_point(robot_from_world, world_point)
+		wp["center_robot"] = center_in_robot
+		wp["tvec_robot"] = center_in_robot
 
 		best_slot_id = None
 		best_distance = None
 		for slot in slots:
-			distance = float(np.linalg.norm(plate_in_robot - slot["position_m"]))
+			slot_position = np.asarray(slot["position_m"], dtype=np.float32)
+			if use_xy_only:
+				distance = float(np.linalg.norm(center_in_robot[:2] - slot_position[:2]))
+			else:
+				distance = float(np.linalg.norm(center_in_robot - slot_position))
 			if best_distance is None or distance < best_distance:
 				best_distance = distance
 				best_slot_id = str(slot.get("id"))
@@ -341,6 +355,7 @@ def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slo
 		if best_distance is not None and best_distance <= max_distance:
 			wp["slot_id"] = best_slot_id
 			wp["slot_distance_m"] = best_distance
+			wp["slot_source"] = "center"
 
 	return wellplates
 
@@ -408,6 +423,21 @@ def annotate_frame(frame, depth_frame, camera):
 	combined = cv2.addWeighted(frame_wellplate, 1.0, frame_robots, 0.5, 0)
 	combined = cv2.addWeighted(combined, 1.0, frame_reference, 0.35, 0)
 
+	for wp in wellplates:
+		center = wp.get("center")
+		if center is None:
+			continue
+		if "slot_id" in wp:
+			cv2.putText(
+				combined,
+				f"Slot {wp['slot_id']}",
+				(center[0] + 12, center[1] - 12),
+				cv2.FONT_HERSHEY_SIMPLEX,
+				0.7,
+				(0, 255, 255),
+				2,
+			)
+
 	status = (
 		f"{camera['name']} [{camera['serial'][-4:]}] | "
 		f"Roboter: {len(robots)}/{len(ROBOTERS)} | Wellplates: {len(wellplates)}"
@@ -430,13 +460,14 @@ def annotate_frame(frame, depth_frame, camera):
 		info_lines.append((text, (0, 80, 0)))
 
 	for wp in wellplates[:3]:
+		center = wp.get("center")
 		if "slot_id" in wp:
-			text = f"{wp['class']} -> Opentrons Slot {wp['slot_id']} ({wp['slot_distance_m'] * 1000:.0f} mm)"
-		elif "tvec_world" in wp:
-			world = wp["tvec_world"]
-			text = f"{wp['class']} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
+			text = f"{wp['class']} center={center} -> Slot {wp['slot_id']} ({wp['slot_distance_m'] * 1000:.0f} mm)"
+		elif "center_world" in wp:
+			world = wp["center_world"]
+			text = f"{wp['class']} center={center} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
 		else:
-			text = f"{wp['class']} @ {wp['center']}"
+			text = f"{wp['class']} @ {center}"
 		info_lines.append((text, (30, 30, 30)))
 
 	info_panel = build_info_panel(combined.shape[1], info_lines)
