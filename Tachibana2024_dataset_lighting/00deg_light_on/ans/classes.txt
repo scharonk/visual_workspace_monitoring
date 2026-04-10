@@ -1,3 +1,0 @@
-well_plate
-tip_rack
-deck
