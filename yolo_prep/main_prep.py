@@ -14,11 +14,11 @@ DEFAULT_DATASET_ROOT = SCRIPT_DIR / "dataset"
 DEFAULT_MERGED_ROOT = SCRIPT_DIR / "dataset" / "_merged"
 DEFAULT_TRAIN_RATIO = 0.8
 DEFAULT_SEED = 42
-DEFAULT_CLASS_NAMES = ["microplate"]
+DEFAULT_CLASSES_FILE = PROJECT_ROOT / "dataset" / "classes.txt"
 DEFAULT_MODEL = str(SCRIPT_DIR / "yolov8n.pt")
-DEFAULT_EPOCHS = 50
+DEFAULT_EPOCHS = 200
 DEFAULT_IMGSZ = 640
-DEFAULT_BATCH = 16
+DEFAULT_BATCH = 8
 DEFAULT_PROJECT = SCRIPT_DIR / "runs" / "detect"
 DEFAULT_RUN_NAME = "prep_train"
 DEFAULT_DEVICE = ""
@@ -96,10 +96,29 @@ def merge_capture_data(capture_roots, merged_images: Path, merged_labels: Path, 
     return {"copied": copied, "missing_labels": missing_labels}
 
 
+def load_class_names(classes_file: Path):
+    if not classes_file.exists():
+        raise FileNotFoundError(f"Classes file not found: {classes_file}")
+
+    class_names = []
+    for line in classes_file.read_text(encoding="utf-8").splitlines():
+        value = line.strip()
+        if value and not value.startswith("#"):
+            class_names.append(value)
+
+    if not class_names:
+        raise ValueError(
+            f"No class names found in {classes_file}. Add one class per line in dataset/classes.txt."
+        )
+
+    return class_names
+
+
 def main():
     capture_roots = [path.resolve() for path in DEFAULT_CAPTURE_ROOTS]
     merged_images = DEFAULT_MERGED_ROOT / "images"
     merged_labels = DEFAULT_MERGED_ROOT / "labels"
+    class_names = load_class_names(DEFAULT_CLASSES_FILE)
 
     merged_stats = merge_capture_data(capture_roots, merged_images, merged_labels, clean=True)
     print(f"Merged pairs: {merged_stats['copied']}")
@@ -115,7 +134,7 @@ def main():
     )
     print(f"Train split: {split_stats['train_count']} | Val split: {split_stats['val_count']}")
 
-    data_yaml = write_data_yaml(DEFAULT_DATASET_ROOT, DEFAULT_CLASS_NAMES)
+    data_yaml = write_data_yaml(DEFAULT_DATASET_ROOT, class_names)
     print(f"Data config: {data_yaml}")
 
     if not DEFAULT_SKIP_TRAIN:
