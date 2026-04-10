@@ -1,5 +1,5 @@
-train: dataset/train/images
-val:   dataset/val/images
+train: /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/dataset/train/images
+val:   /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/dataset/val/images
 
-nc: 1  # number of your classes
-names: ["microplate"]  # match exactly what you used in Make Sense
+nc: 1
+names: ["microplate"]
