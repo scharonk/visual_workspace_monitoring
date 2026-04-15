@@ -15,25 +15,39 @@
       "fps": 30
     },
     "enable_auto_exposure": true,
+    "enable_depth_auto_exposure": true,
     "enable_auto_white_balance": true,
     "color_options": {
-      "brightness": 0,
+      "auto_exposure_priority": 0,
+      "brightness": -30,
       "contrast": 50,
       "saturation": 64,
-      "sharpness": 50
+      "sharpness": 50,
+      "gamma": 200
+    },
+    "depth_options": {
+      "auto_exposure_limit_toggle": 1,
+      "auto_exposure_limit": 8000,
+      "auto_gain_limit_toggle": 1,
+      "auto_gain_limit": 64
     }
   },
   "cameras": {
     "938422070973": {
       "enable_auto_exposure": true,
+      "enable_depth_auto_exposure": true,
       "enable_auto_white_balance": true,
       "color_options": {
+      },
+      "depth_options": {
       }
     },
     "817412071371": {
       "enable_auto_exposure": true,
+      "enable_depth_auto_exposure": true,
       "enable_auto_white_balance": true,
-      "color_options": {}
+      "color_options": {},
+      "depth_options": {}
     }
   }
 }

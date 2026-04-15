@@ -4,6 +4,8 @@ import math
 
 # Initialize the camera and set the image resolution
 cap = cv2.VideoCapture(0)
+if hasattr(cv2, "CAP_PROP_AUTO_EXPOSURE"):
+    cap.set(cv2.CAP_PROP_AUTO_EXPOSURE, 0.75)
 cap.set(3, 720)
 cap.set(4, 720)
 

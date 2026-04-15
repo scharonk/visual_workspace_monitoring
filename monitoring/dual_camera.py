@@ -1,6 +1,7 @@
 import cv2
 import numpy as np
 import json
+import pyrealsense2 as rs
 from pathlib import Path
 
 from main import (
@@ -13,6 +14,7 @@ from main import (
 )
 from realsense_stream import (
 	apply_color_sensor_options,
+	apply_depth_sensor_options,
 	create_depth_aligner,
 	create_realsense_pipeline,
 	debug_print_intrinsics,
@@ -22,7 +24,7 @@ from realsense_stream import (
 	list_realsense_devices,
 )
 
-CONFIG_PATH = Path(__file__).with_name("camera_config.json")
+CONFIG_PATH = Path(__file__).resolve().parent.parent / "camera_config.json"
 SLOT_MAP_PATH = Path(__file__).with_name("opentrons_slot_map.json")
 
 
@@ -39,6 +41,42 @@ INFO_TOP_PADDING = 14
 INFO_BOTTOM_PADDING = 12
 INFO_MAX_LINES = 8
 OPENTRONS_ROBOT_ID = 4
+
+
+def print_exposure_state(profile, serial):
+	"""
+	Gibt die aktuell wirksamen Exposure-Settings pro Sensor aus.
+	"""
+	device = profile.get_device()
+	print(f"Exposure-Status fuer Kamera {serial}:")
+	for sensor in device.query_sensors():
+		if not sensor.supports(rs.camera_info.name):
+			continue
+		sensor_name = sensor.get_info(rs.camera_info.name)
+		lower_name = sensor_name.lower()
+
+		if "rgb" in lower_name or "color" in lower_name:
+			entries = ["enable_auto_exposure", "auto_exposure_priority", "brightness", "gain", "exposure", "gamma"]
+		elif "depth" in lower_name or "stereo" in lower_name:
+			entries = [
+				"enable_auto_exposure",
+				"auto_exposure_limit_toggle",
+				"auto_exposure_limit",
+				"auto_gain_limit_toggle",
+				"auto_gain_limit",
+				"gain",
+				"exposure",
+			]
+		else:
+			continue
+
+		print(f"  {sensor_name}:")
+		for option_name in entries:
+			if not hasattr(rs.option, option_name):
+				continue
+			option_enum = getattr(rs.option, option_name)
+			if sensor.supports(option_enum):
+				print(f"    {option_name} = {sensor.get_option(option_enum)}")
 
 
 def load_slot_map(slot_map_path=SLOT_MAP_PATH):
@@ -106,8 +144,11 @@ def build_camera_context(device_info):
 		enable_auto_exposure=bool(camera_settings.get("enable_auto_exposure", True)),
 		enable_auto_white_balance=bool(camera_settings.get("enable_auto_white_balance", True)),
 		enable_depth=True,
+		enable_depth_auto_exposure=bool(camera_settings.get("enable_depth_auto_exposure", True)),
 	)
 	apply_color_sensor_options(profile, camera_settings.get("color_options", {}))
+	apply_depth_sensor_options(profile, camera_settings.get("depth_options", {}))
+	print_exposure_state(profile, device_info["serial"])
 	intr = get_color_intrinsics(profile)
 	debug_print_intrinsics(intr)
 	camera_matrix, dist_coeffs = intrinsics_to_opencv(intr)
@@ -146,12 +187,20 @@ def load_runtime_config(config_path=CONFIG_PATH):
 			"default_camera": {
 				"stream": {"width": 1920, "height": 1080, "fps": 30},
 				"enable_auto_exposure": True,
+				"enable_depth_auto_exposure": True,
 				"enable_auto_white_balance": True,
-				"color_options": {},
+				"color_options": {"auto_exposure_priority": 0, "brightness": -30, "gamma": 200},
+				"depth_options": {
+					"auto_exposure_limit_toggle": 1,
+					"auto_exposure_limit": 8000,
+					"auto_gain_limit_toggle": 1,
+					"auto_gain_limit": 64,
+				},
 			},
 			"cameras": {},
 		}
 
+	print(f"Lade Kamera-Konfiguration: {config_path}")
 	with config_path.open("r", encoding="utf-8") as handle:
 		config = json.load(handle)
 
@@ -168,8 +217,15 @@ def load_runtime_config(config_path=CONFIG_PATH):
 		{
 			"stream": {"width": 1920, "height": 1080, "fps": 30},
 			"enable_auto_exposure": True,
+			"enable_depth_auto_exposure": True,
 			"enable_auto_white_balance": True,
-			"color_options": {},
+			"color_options": {"auto_exposure_priority": 0, "brightness": -30, "gamma": 200},
+			"depth_options": {
+				"auto_exposure_limit_toggle": 1,
+				"auto_exposure_limit": 8000,
+				"auto_gain_limit_toggle": 1,
+				"auto_gain_limit": 64,
+			},
 		},
 		config["default_camera"],
 	)

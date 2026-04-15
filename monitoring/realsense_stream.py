@@ -31,6 +31,21 @@ def _find_color_sensor(device):
     return sensors[0] if sensors else None
 
 
+def _find_depth_sensor(device):
+    """
+    Findet den Depth-/Stereo-Sensor eines RealSense-Geraets.
+    """
+    for sensor in device.query_sensors():
+        if not sensor.supports(rs.camera_info.name):
+            continue
+        sensor_name = sensor.get_info(rs.camera_info.name).lower()
+        if "depth" in sensor_name or "stereo" in sensor_name:
+            return sensor
+
+    sensors = device.query_sensors()
+    return sensors[0] if sensors else None
+
+
 def _set_sensor_option_if_supported(sensor, option, value):
     """
     Setzt eine Sensor-Option nur dann, wenn sie vom Sensor unterstützt wird.
@@ -49,6 +64,17 @@ def _configure_color_sensor(profile, enable_auto_exposure=True, enable_auto_whit
         # _set_sensor_option_if_supported(color_sensor, rs.option.exposure, 10)  # Optional: Startwert für Belichtungszeit
     if enable_auto_white_balance:
         _set_sensor_option_if_supported(color_sensor, rs.option.enable_auto_white_balance, 1)
+
+
+def _configure_depth_sensor(profile, enable_depth_auto_exposure=True):
+    """
+    Aktiviert optionale Auto-Settings auf dem Depth-Sensor.
+    """
+    if not enable_depth_auto_exposure:
+        return
+
+    depth_sensor = _find_depth_sensor(profile.get_device())
+    _set_sensor_option_if_supported(depth_sensor, rs.option.enable_auto_exposure, 1)
 
 
 def apply_color_sensor_options(profile, options):
@@ -70,6 +96,25 @@ def apply_color_sensor_options(profile, options):
         _set_sensor_option_if_supported(color_sensor, option_enum, float(value))
 
 
+def apply_depth_sensor_options(profile, options):
+    """
+    Setzt beliebige Depth-Sensor-Optionen aus einem Dict, z.B. exposure/gain.
+    Schluessel muessen den RealSense-Optionen ohne Prefix entsprechen.
+    """
+    if not options:
+        return
+
+    depth_sensor = _find_depth_sensor(profile.get_device())
+    if depth_sensor is None:
+        return
+
+    for option_name, value in options.items():
+        if not hasattr(rs.option, option_name):
+            continue
+        option_enum = getattr(rs.option, option_name)
+        _set_sensor_option_if_supported(depth_sensor, option_enum, float(value))
+
+
 def create_realsense_pipeline(
     serial_number=None,
     width=1920,
@@ -79,6 +124,8 @@ def create_realsense_pipeline(
     enable_auto_white_balance=True,
     color_options=None,
     enable_depth=False,
+    enable_depth_auto_exposure=True,
+    depth_options=None,
 ):
     """
     Startet eine RealSense-Pipeline mit einem RGB-Stream (optional + Depth).
@@ -102,6 +149,12 @@ def create_realsense_pipeline(
         enable_auto_white_balance=enable_auto_white_balance,
     )
     apply_color_sensor_options(profile, color_options)
+    if enable_depth:
+        _configure_depth_sensor(
+            profile,
+            enable_depth_auto_exposure=enable_depth_auto_exposure,
+        )
+        apply_depth_sensor_options(profile, depth_options)
     return pipeline, profile
 
 
