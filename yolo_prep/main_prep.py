@@ -23,6 +23,7 @@ DEFAULT_PROJECT = SCRIPT_DIR / "runs" / "detect"
 DEFAULT_RUN_NAME = "prep_train"
 DEFAULT_DEVICE = ""
 DEFAULT_SKIP_TRAIN = False
+DEFAULT_BEST_MODEL_TARGET = PROJECT_ROOT / "best.pt"
 
 
 def discover_capture_pairs(root: Path):
@@ -114,6 +115,15 @@ def load_class_names(classes_file: Path):
     return class_names
 
 
+def replace_best_model(project: Path, run_name: str, target_best: Path):
+    trained_best = project / run_name / "weights" / "best.pt"
+    if not trained_best.exists():
+        raise FileNotFoundError(f"Trained best model not found: {trained_best}")
+
+    shutil.copy2(trained_best, target_best)
+    print(f"Updated root best model: {target_best}")
+
+
 def main():
     capture_roots = [path.resolve() for path in DEFAULT_CAPTURE_ROOTS]
     merged_images = DEFAULT_MERGED_ROOT / "images"
@@ -148,6 +158,7 @@ def main():
             name=DEFAULT_RUN_NAME,
             device=DEFAULT_DEVICE,
         )
+        replace_best_model(DEFAULT_PROJECT, DEFAULT_RUN_NAME, DEFAULT_BEST_MODEL_TARGET)
 
 
 if __name__ == "__main__":
