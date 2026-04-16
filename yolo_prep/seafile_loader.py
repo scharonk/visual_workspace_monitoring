@@ -1,7 +1,7 @@
 # seafile_loader.py
 import requests
 from pathlib import Path
-import tqdm
+from tqdm import tqdm
 
 SEAFILE_BASE = "https://seafile.cloud.uni-hannover.de"
 SEAFILE_TOKEN = "514fcf9edd77e93f3db01c071b686cf99dcbb5b8"   # or generate from user/pass
