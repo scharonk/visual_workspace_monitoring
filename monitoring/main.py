@@ -1,3 +1,4 @@
+import json
 import cv2
 import numpy as np
 from pathlib import Path
@@ -97,6 +98,55 @@ WELLPLATE_MODEL_PATH = "best.pt"
 WELLPLATE_CONF = 0.5
 DISPLAY_MAX_WIDTH = 1280    
 DISPLAY_MAX_HEIGHT = 720
+
+SLOT_MAP_PATH = Path(__file__).resolve().parent / "opentrons_slot_map.json"
+OPENTRONS_ROBOT_ID = 4   # ArUco marker ID for the Opentrons robot
+
+
+def load_slot_map(path: Path = SLOT_MAP_PATH):
+    """Load Opentrons slot positions (mm) from JSON and convert to metres."""
+    data = json.loads(path.read_text(encoding="utf-8"))
+    slots = []
+    for slot in data["slots"]:
+        pos_mm = slot["position_mm"]
+        # Convert mm → m and keep as (x, y, z) in robot-base frame
+        slots.append({
+            "id": slot["id"],
+            "pos_m": np.array(pos_mm, dtype=np.float32) / 1000.0,
+        })
+    return slots
+
+
+def draw_slot_overlay(frame, robots_detected, camera_matrix, dist_coeffs, slots,
+                      robot_id=OPENTRONS_ROBOT_ID):
+    """
+    Project Opentrons slot positions onto the camera frame.
+    Slots are in the robot-base frame (metres); rvec/tvec from solvePnP transforms
+    the robot-base frame into the camera frame.
+    """
+    if robot_id not in robots_detected:
+        return frame
+
+    robot = robots_detected[robot_id]
+    rvec = robot["rvec"].reshape(3, 1).astype(np.float64)
+    tvec = robot["tvec"].reshape(3, 1).astype(np.float64)
+
+    for slot in slots:
+        obj_pt = slot["pos_m"].reshape(1, 1, 3).astype(np.float64)
+        img_pts, _ = cv2.projectPoints(obj_pt, rvec, tvec, camera_matrix, dist_coeffs)
+        px, py = int(img_pts[0, 0, 0]), int(img_pts[0, 0, 1])
+
+        h, w = frame.shape[:2]
+        if not (0 <= px < w and 0 <= py < h):
+            continue  # projected outside the frame
+
+        cv2.circle(frame, (px, py), 12, (0, 255, 255), 2)
+        cv2.circle(frame, (px, py), 3, (0, 255, 255), -1)
+        cv2.putText(frame, f"Slot {slot['id']}",
+                    (px + 14, py - 8),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.55, (0, 255, 255), 2)
+
+    return frame
 
 def load_wellplate_model():
     model_path = Path(WELLPLATE_MODEL_PATH)
@@ -302,6 +352,7 @@ def main():
 
     wellplate_model = load_wellplate_model()
     aligner = create_depth_aligner()
+    slots = load_slot_map()
 
     try:
         frame_idx = 0
@@ -325,6 +376,9 @@ def main():
             overlay = frame_robots
             alpha = 0.5
             combined = cv2.addWeighted(combined, 1.0, overlay, alpha, 0)
+
+            # 4) Slot-Overlay (nur wenn Opentrons sichtbar)
+            combined = draw_slot_overlay(combined, robots, camera_matrix, dist_coeffs, slots)
 
             # Statuszeile
             status = f"Roboter: {len(robots)}/{len(ROBOTERS)} | Wellplates: {len(wellplates)}"
