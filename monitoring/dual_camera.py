@@ -416,6 +416,62 @@ def assign_wellplates_to_opentrons_slots(wellplates, robots, reference_pose, slo
 	return wellplates
 
 
+def draw_opentrons_slot_positions(frame, camera, slot_map):
+	"""
+	Projiziert die Deck-Slot-Positionen in das aktuelle Kamerabild.
+	Voraussetzung: Referenzmarker sichtbar (oder gecacht), Slot-Map vorhanden
+	und eine bekannte Transformation Welt -> Roboter.
+	"""
+	global ROBOT_FROM_WORLD_CACHE
+
+	if slot_map is None or camera.get("reference_pose") is None or ROBOT_FROM_WORLD_CACHE is None:
+		return frame
+
+	slots = slot_map.get("slots", [])
+	if not slots:
+		return frame
+
+	# Cache ist Robot <- World. Für Slot-Projektion brauchen wir World <- Robot.
+	world_from_robot = invert_transform(ROBOT_FROM_WORLD_CACHE)
+	reference_pose = camera["reference_pose"]
+	rvec = np.asarray(reference_pose["rvec"], dtype=np.float64).reshape(3, 1)
+	tvec = np.asarray(reference_pose["tvec"], dtype=np.float64).reshape(3, 1)
+
+	for slot in slots:
+		slot_id = str(slot.get("id", "?"))
+		slot_position_robot = np.asarray(slot.get("position_m", [0.0, 0.0, 0.0]), dtype=np.float32)
+		slot_position_world = transform_point(world_from_robot, slot_position_robot)
+
+		obj = np.asarray(slot_position_world, dtype=np.float64).reshape(1, 1, 3)
+		img_pts, _ = cv2.projectPoints(
+			obj,
+			rvec,
+			tvec,
+			camera["camera_matrix"],
+			camera["dist_coeffs"],
+		)
+
+		px = int(img_pts[0, 0, 0])
+		py = int(img_pts[0, 0, 1])
+		h, w = frame.shape[:2]
+		if not (0 <= px < w and 0 <= py < h):
+			continue
+
+		cv2.circle(frame, (px, py), 10, (0, 255, 255), 2)
+		cv2.circle(frame, (px, py), 3, (0, 255, 255), -1)
+		cv2.putText(
+			frame,
+			f"Deck {slot_id}",
+			(px + 12, py - 8),
+			cv2.FONT_HERSHEY_SIMPLEX,
+			0.55,
+			(0, 255, 255),
+			2,
+		)
+
+	return frame
+
+
 def build_info_panel(frame_width, lines):
 	"""
 	Erstellt einen Textbereich unter dem Video-Frame.
@@ -478,6 +534,7 @@ def annotate_frame(frame, depth_frame, camera):
 
 	combined = cv2.addWeighted(frame_wellplate, 1.0, frame_robots, 0.5, 0)
 	combined = cv2.addWeighted(combined, 1.0, frame_reference, 0.35, 0)
+	combined = draw_opentrons_slot_positions(combined, camera, SLOT_MAP)
 
 	for wp in wellplates:
 		center = wp.get("center")
