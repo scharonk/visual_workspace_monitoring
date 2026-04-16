@@ -6,11 +6,11 @@
     "axes": "x-right, y-forward, z-up"
   },
   "matching": {
-    "max_distance_mm": 250
+    "max_distance_mm": 25
   },
   "slots": [
-    { "id": "1", "position_mm": [-132.31, 68.075, 0] },
-    { "id": "2", "position_mm": [0, 68.075, 0] },
-    { "id": "3", "position_mm": [132.31, 68.075, 0] }
+    { "id": "1", "position_mm": [-132.26, 77.652, 0] },
+    { "id": "2", "position_mm": [0, 77.652, 0] },
+    { "id": "3", "position_mm": [132.26, 77.652, 0] }
   ]
 }
