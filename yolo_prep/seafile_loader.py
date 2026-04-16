@@ -1,6 +1,7 @@
 # seafile_loader.py
 import requests
 from pathlib import Path
+import tqdm
 
 SEAFILE_BASE = "https://seafile.cloud.uni-hannover.de"
 SEAFILE_TOKEN = "514fcf9edd77e93f3db01c071b686cf99dcbb5b8"   # or generate from user/pass
@@ -34,14 +35,14 @@ def _download_file(remote_path: str, local_path: Path):
 
 def _sync_dir(remote_dir: str, local_root: Path):
     """Recursively mirror a Seafile directory to local_root."""
-    for entry in _list_dir(remote_dir):
+    for entry in tqdm(_list_dir(remote_dir)):
         remote_entry = f"{remote_dir}/{entry['name']}"
         local_entry  = local_root / entry["name"]
         if entry["type"] == "dir":
             _sync_dir(remote_entry, local_entry)
         else:
             if not local_entry.exists():   # skip already-downloaded files
-                print(f"  Downloading {remote_entry}")
+                # print(f"  Downloading {remote_entry}")
                 _download_file(remote_entry, local_entry)
 
 def ensure_dataset(local_root: Path, remote_path: str = REMOTE_PATH, force: bool = False):
