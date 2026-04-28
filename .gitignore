@@ -4,3 +4,4 @@
 *.txt
 dataset/
 dataset_old/
+*.pyc
