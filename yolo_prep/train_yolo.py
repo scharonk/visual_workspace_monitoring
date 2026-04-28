@@ -7,10 +7,10 @@ DEFAULT_DATA_YAML = Path("yolo_prep/data.yaml")
 DEFAULT_MODEL_PATH = "yolo_prep/yolov8n.pt"
 DEFAULT_EPOCHS = 10
 DEFAULT_IMGSZ = 640
-DEFAULT_BATCH = 64
+DEFAULT_BATCH = 16
 DEFAULT_PROJECT = Path("yolo_prep/runs/detect")
 DEFAULT_RUN_NAME = "train"
-DEFAULT_DEVICE = "0"
+DEFAULT_DEVICE = ""
 
 
 def train_model(
@@ -18,10 +18,10 @@ def train_model(
 	model_path: str,
 	epochs: int = 10,
 	imgsz: int = 640,
-	batch: int = 64,
+	batch: int = 16,
 	project: Path = Path("yolo_prep/runs/detect"),
 	name: str = "train",
-	device: str = "0",
+	device: str = "",
 	**kwargs,
 ):
 	model = YOLO(model_path)
