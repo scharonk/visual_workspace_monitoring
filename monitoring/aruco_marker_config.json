@@ -1,0 +1,22 @@
+{
+  "robots": {
+    "4": {
+      "name": "Opentrons",
+      "dict": "DICT_4X4_250",
+      "marker_length": 0.04,
+      "color": [0, 255, 0]
+    },
+    "0": {
+      "name": "Denso",
+      "dict": "DICT_4X4_250",
+      "marker_length": 0.04,
+      "color": [0, 0, 255]
+    }
+  },
+  "reference_marker": {
+    "id": 2,
+    "dict": "DICT_4X4_250",
+    "marker_length": 0.05,
+    "color": [255, 200, 0]
+  }
+}

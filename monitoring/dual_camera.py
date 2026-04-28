@@ -4,8 +4,9 @@ import json
 import pyrealsense2 as rs
 from pathlib import Path
 
+from marker_config import load_reference_marker, load_robot_markers
+
 from main import (
-	ROBOTERS,
 	WELLPLATE_CONF,
 	detect_robots_pose,
 	detect_wellplates,
@@ -30,12 +31,8 @@ SLOT_MAP_PATH = Path(__file__).with_name("opentrons_slot_map.json")
 
 DISPLAY_MAX_WIDTH = 1600
 DISPLAY_MAX_HEIGHT = 900
-REFERENCE_MARKER = {
-	"id": 2,
-	"dict": cv2.aruco.DICT_4X4_250,
-	"marker_length": 0.06,
-	"color": (255, 200, 0),
-}
+ROBOTERS = load_robot_markers()
+REFERENCE_MARKER = load_reference_marker()
 INFO_LINE_HEIGHT = 28
 INFO_TOP_PADDING = 14
 INFO_BOTTOM_PADDING = 12

@@ -1,6 +1,8 @@
 import cv2
 import numpy as np
 
+from marker_config import load_robot_markers
+
 from realsense_stream import (
     create_realsense_pipeline,
     get_color_frame,
@@ -10,22 +12,7 @@ from realsense_stream import (
 )
 
 # --- Roboter-Definition mit INDIVIDUELLEN Eigenschaften ---
-ROBOTERS = {
-    # Opentrons: z.B. 6x6_250, ID 4, 19.5mm
-    4: {
-        "name": "Opentrons",
-        "dict": cv2.aruco.DICT_4X4_250,
-        "marker_length": 0.0195,  # 19.5 mm
-        "color": (0, 255, 0)     # Grün
-    },
-    # Zweiter Roboter: z.B. 4x4_250, ID 0, 25mm
-    0: {
-        "name": "Denso",    # <-- Name anpassen
-        "dict": cv2.aruco.DICT_4X4_250,  # <-- Dictionary-Typ
-        "marker_length": 0.04,  # 40 mm <-- Größe
-        "color": (0, 0, 255)     # Rot
-    }
-}
+ROBOTERS = load_robot_markers()
 
 def detect_robots_pose(frame, camera_matrix, dist_coeffs):
     """
