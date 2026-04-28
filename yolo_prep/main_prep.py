@@ -18,10 +18,10 @@ DEFAULT_CLASSES_FILE = PROJECT_ROOT / "dataset" / "classes.txt"
 DEFAULT_MODEL = str(SCRIPT_DIR / "yolov8n.pt")
 DEFAULT_EPOCHS = 20
 DEFAULT_IMGSZ = 640
-DEFAULT_BATCH = 8
+DEFAULT_BATCH = 64
 DEFAULT_PROJECT = SCRIPT_DIR / "runs" / "detect"
 DEFAULT_RUN_NAME = "prep_train"
-DEFAULT_DEVICE = ""
+DEFAULT_DEVICE = "0"
 DEFAULT_SKIP_TRAIN = False
 DEFAULT_BEST_MODEL_TARGET = PROJECT_ROOT / "best.pt"
 
@@ -157,6 +157,8 @@ def main():
             project=DEFAULT_PROJECT,
             name=DEFAULT_RUN_NAME,
             device=DEFAULT_DEVICE,
+            cache=True,
+            workers=8,
         )
         replace_best_model(DEFAULT_PROJECT, DEFAULT_RUN_NAME, DEFAULT_BEST_MODEL_TARGET)
 
