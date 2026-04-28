@@ -1,6 +1,6 @@
 .venv/
-# *.jpg
+*.jpg
 *.png
 *.txt
-# dataset/
+dataset/
 dataset_old/
