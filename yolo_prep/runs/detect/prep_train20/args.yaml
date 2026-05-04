@@ -1,7 +1,12 @@
 task: detect
 mode: train
+<<<<<<< Updated upstream
 model: /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/yolov8n.pt
 data: /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/data.yaml
+=======
+model: /home/scharon/Dokumente/DEV/visual_workspace_monitoring/yolo_prep/yolov8n.pt
+data: /home/scharon/Dokumente/DEV/visual_workspace_monitoring/yolo_prep/data.yaml
+>>>>>>> Stashed changes
 epochs: 20
 time: null
 patience: 100
@@ -10,9 +15,15 @@ imgsz: 640
 save: true
 save_period: -1
 cache: true
+<<<<<<< Updated upstream
 device: cpu
 workers: 8
 project: /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/runs/detect
+=======
+device: null
+workers: 8
+project: /home/scharon/Dokumente/DEV/visual_workspace_monitoring/yolo_prep/runs/detect
+>>>>>>> Stashed changes
 name: prep_train20
 exist_ok: false
 pretrained: true
@@ -29,7 +40,11 @@ amp: true
 fraction: 1.0
 profile: false
 freeze: null
+<<<<<<< Updated upstream
 multi_scale: 0.0
+=======
+multi_scale: 0.25
+>>>>>>> Stashed changes
 compile: false
 overlap_mask: true
 mask_ratio: 4
@@ -80,6 +95,10 @@ warmup_momentum: 0.8
 warmup_bias_lr: 0.1
 box: 7.5
 cls: 0.5
+<<<<<<< Updated upstream
+=======
+cls_pw: 0.0
+>>>>>>> Stashed changes
 dfl: 1.5
 pose: 12.0
 kobj: 1.0
@@ -106,4 +125,8 @@ auto_augment: randaugment
 erasing: 0.4
 cfg: null
 tracker: botsort.yaml
+<<<<<<< Updated upstream
 save_dir: /Users/scharon/dev/visual_workspace_monitoring/yolo_prep/runs/detect/prep_train20
+=======
+save_dir: /home/scharon/Dokumente/DEV/visual_workspace_monitoring/yolo_prep/runs/detect/prep_train20
+>>>>>>> Stashed changes
