@@ -6,7 +6,6 @@ from train_yolo import train_model
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
-# Edit these values when running this file directly from VS Code.
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent
 DEFAULT_CAPTURE_ROOTS = [PROJECT_ROOT / "dataset"]
@@ -159,6 +158,7 @@ def main():
             device=DEFAULT_DEVICE,
             cache=True,
             workers=8,
+            multi_scale=0.25,
         )
         replace_best_model(DEFAULT_PROJECT, DEFAULT_RUN_NAME, DEFAULT_BEST_MODEL_TARGET)
 

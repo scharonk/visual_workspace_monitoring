@@ -2,7 +2,6 @@ from pathlib import Path
 
 from ultralytics import YOLO
 
-# Edit these values when running this file directly from VS Code.
 DEFAULT_DATA_YAML = Path("yolo_prep/data.yaml")
 DEFAULT_MODEL_PATH = "yolo_prep/yolov8n.pt"
 DEFAULT_EPOCHS = 10
