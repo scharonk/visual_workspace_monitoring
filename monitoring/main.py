@@ -255,10 +255,10 @@ def detect_wellplates(frame, model, conf=WELLPLATE_CONF, depth_frame=None, rs_in
             bbox_center = (int((x1 + x2) / 2), int((y1 + y2) / 2))
 
             raw_mask = None
-            if masks is not None and idx < len(masks):
-                raw_mask = masks[idx].cpu().numpy()
-            else:
-                raw_mask = _segment_detection_fallback(frame, (x1, y1, x2, y2))
+            # if masks is not None and idx < len(masks):
+            #     raw_mask = masks[idx].cpu().numpy()
+            # else:
+            #     raw_mask = _segment_detection_fallback(frame, (x1, y1, x2, y2))
 
             center, contour, area_px = _mask_to_center_and_contour(raw_mask, frame.shape)
             if center is None:
