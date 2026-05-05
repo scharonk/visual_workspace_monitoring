@@ -81,7 +81,7 @@ def detect_robots_pose(frame, camera_matrix, dist_coeffs):
 # YOLO für Wellplates
 # -------------------------------
 
-WELLPLATE_MODEL_PATH = "best.pt"
+WELLPLATE_MODEL_PATH = "yolo_prep\\runs\\detect\\prep_train22\\weights\\best.pt"
 WELLPLATE_CONF = 0.5
 DISPLAY_MAX_WIDTH = 1280    
 DISPLAY_MAX_HEIGHT = 720

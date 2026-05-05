@@ -11,7 +11,7 @@ from realsense_stream import (
 )
 
 # YOLO Wellplate-Parameter
-WELLPLATE_MODEL_PATH = "best.pt"
+WELLPLATE_MODEL_PATH = "yolo_prep\\runs\\detect\\prep_train22\\weights\\best.pt"
 WELLPLATE_CONF = 0.5
 
 def test_wellplate_model():
