@@ -5,7 +5,7 @@ from pathlib import Path
 import cv2
 
 
-MARKER_CONFIG_PATH = Path(__file__).with_name("aruco_marker_config.json")
+MARKER_CONFIG_PATH = "configurations/aruco_marker_config.json"
 
 DEFAULT_MARKER_CONFIG = {
     "robots": {
@@ -61,8 +61,9 @@ def _normalize_marker(marker, default_id=None):
 
 def load_marker_config(config_path=MARKER_CONFIG_PATH):
     config = deepcopy(DEFAULT_MARKER_CONFIG)
-    if config_path.exists() and config_path.stat().st_size > 0:
-        with config_path.open("r", encoding="utf-8") as handle:
+    path = Path(config_path)
+    if path.exists() and path.stat().st_size > 0:
+        with path.open("r", encoding="utf-8") as handle:
             raw_config = json.load(handle)
         config = _deep_merge(config, raw_config)
     return config

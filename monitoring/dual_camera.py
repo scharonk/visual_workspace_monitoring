@@ -25,8 +25,8 @@ from realsense_stream import (
 	list_realsense_devices,
 )
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "camera_config.json"
-SLOT_MAP_PATH = Path(__file__).with_name("opentrons_slot_map.json")
+CONFIG_PATH = "configurations/camera_config.json"
+SLOT_MAP_PATH = "configurations/opentrons_slot_map.json"
 
 
 DISPLAY_MAX_WIDTH = 1600

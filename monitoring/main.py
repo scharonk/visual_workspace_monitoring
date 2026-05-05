@@ -86,7 +86,7 @@ WELLPLATE_CONF = 0.5
 DISPLAY_MAX_WIDTH = 1280    
 DISPLAY_MAX_HEIGHT = 720
 
-SLOT_MAP_PATH = Path(__file__).resolve().parent / "opentrons_slot_map.json"
+SLOT_MAP_PATH = "configurations/opentrons_slot_map.json"
 OPENTRONS_ROBOT_ID = 4   # ArUco marker ID for the Opentrons robot
 
 
