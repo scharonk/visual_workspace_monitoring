@@ -17,6 +17,18 @@ from realsense_stream import (
     pixel_to_3d,
 )
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve_project_path(path_value):
+    path = Path(path_value)
+    if path.is_absolute():
+        return path
+    candidate = (PROJECT_ROOT / path).resolve()
+    if candidate.exists():
+        return candidate
+    return path
+
 # -------------------------------
 # Roboter mit unterschiedlichen Markern
 # -------------------------------
@@ -86,12 +98,13 @@ WELLPLATE_CONF = 0.5
 DISPLAY_MAX_WIDTH = 1280    
 DISPLAY_MAX_HEIGHT = 720
 
-SLOT_MAP_PATH = "configurations/opentrons_slot_map.json"
+SLOT_MAP_PATH = PROJECT_ROOT / "configurations" / "opentrons_slot_map.json"
 OPENTRONS_ROBOT_ID = 4   # ArUco marker ID for the Opentrons robot
 
 
-def load_slot_map(path: Path = SLOT_MAP_PATH):
+def load_slot_map(path=SLOT_MAP_PATH):
     """Load Opentrons slot positions (mm) from JSON and convert to metres."""
+    path = resolve_project_path(path)
     data = json.loads(path.read_text(encoding="utf-8"))
     slots = []
     for slot in data["slots"]:

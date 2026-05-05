@@ -25,8 +25,9 @@ from realsense_stream import (
 	list_realsense_devices,
 )
 
-CONFIG_PATH = "configurations/camera_config.json"
-SLOT_MAP_PATH = "configurations/opentrons_slot_map.json"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CONFIG_PATH = PROJECT_ROOT / "configurations" / "camera_config.json"
+SLOT_MAP_PATH = PROJECT_ROOT / "configurations" / "opentrons_slot_map.json"
 
 
 DISPLAY_MAX_WIDTH = 1600
@@ -38,6 +39,16 @@ INFO_TOP_PADDING = 14
 INFO_BOTTOM_PADDING = 12
 INFO_MAX_LINES = 8
 OPENTRONS_ROBOT_ID = 4
+
+
+def resolve_project_path(path_value):
+	path = Path(path_value)
+	if path.is_absolute():
+		return path
+	candidate = (PROJECT_ROOT / path).resolve()
+	if candidate.exists():
+		return candidate
+	return path
 
 
 def print_exposure_state(profile, serial):
@@ -80,6 +91,7 @@ def load_slot_map(slot_map_path=SLOT_MAP_PATH):
 	"""
 	Laedt eine Deck-Slot-Map fuer den Opentrons-Roboter.
 	"""
+	slot_map_path = resolve_project_path(slot_map_path)
 	if not slot_map_path.exists():
 		print(f"Hinweis: Slot-Map nicht gefunden: {slot_map_path} (Slot-Zuordnung deaktiviert)")
 		return None
@@ -177,6 +189,7 @@ def load_runtime_config(config_path=CONFIG_PATH):
 	"""
 	Laedt die Laufzeitkonfiguration aus camera_config.json.
 	"""
+	config_path = resolve_project_path(config_path)
 	if not config_path.exists():
 		return {
 			"display": {"max_width": DISPLAY_MAX_WIDTH, "max_height": DISPLAY_MAX_HEIGHT},
@@ -200,7 +213,6 @@ def load_runtime_config(config_path=CONFIG_PATH):
 	print(f"Lade Kamera-Konfiguration: {config_path}")
 	with config_path.open("r", encoding="utf-8") as handle:
 		config = json.load(handle)
-
 	config.setdefault("display", {})
 	config.setdefault("reference_marker", {})
 	config.setdefault("default_camera", {})
