@@ -345,43 +345,9 @@ def main():
         frame_idx = 0
         while True:
             frame, depth_frame = get_aligned_frames(pipeline, aligner)
-            new_frame = get_color_frame(pipeline)
             if frame is None or depth_frame is None:
                 continue
             frame_idx += 1
-            
-            model = load_wellplate_model()
-            
-            results = model.predict(
-                source=new_frame,
-                imgsz=640,
-                conf=WELLPLATE_CONF,
-                verbose=False,
-                device="cpu",
-            )
-
-            annotated_frame = results[0].plot()
-
-            boxes = results[0].boxes
-            if boxes is not None:
-                num_detections = len(boxes)
-                wellplates_detected += num_detections
-
-                for box in boxes:
-                    cls_id = int(box.cls[0])
-                    conf = float(box.conf[0])
-                    class_names = model.names
-                    cls_name = class_names[cls_id]
-
-                    x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
-                    center_x = int((x1 + x2) / 2)
-                    center_y = int((y1 + y2) / 2)
-
-                    info = f"{cls_name} {conf:.2f}"
-                    cv2.putText(annotated_frame, info,
-                                (int(x1), int(y1) - 10),
-                                cv2.FONT_HERSHEY_SIMPLEX, 0.7,
-                                (255, 255, 0), 2)
 
             # 1) Roboter-Pose
             frame_robots, robots = detect_robots_pose(frame.copy(), camera_matrix, dist_coeffs)
