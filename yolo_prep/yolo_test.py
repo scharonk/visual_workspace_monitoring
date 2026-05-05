@@ -4,7 +4,9 @@ from ultralytics import YOLO
 model = YOLO("custom_yolov8s.pt")
 
 # Run inference to detect your custom classes
-results = model.predict("yolo_prep/dataset_old/_merged/images/dataset_old_image58.png")
+results = model.predict("yolo_prep/dataset_old/_merged/images/dataset_old_left_camera_frame0638_jpg.rf.8nkooeGXgsaUzoRRl9zl.jpg")
 
-# Show results
-results[0].show()
+# Save result image instead of showing (no display available on remote)
+output_path = "yolo_prep/result.jpg"
+results[0].save(filename=output_path)
+print(f"Detections: {results[0].boxes}")
