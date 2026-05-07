@@ -1,4 +1,5 @@
 # seafile_loader.py
+import shutil
 import requests
 from pathlib import Path
 from tqdm import tqdm
@@ -33,28 +34,39 @@ def _download_file(remote_path: str, local_path: Path):
             for chunk in r.iter_content(chunk_size=65536):
                 f.write(chunk)
 
-def _sync_dir(remote_dir: str, local_root: Path):
+def _sync_dir(remote_dir: str, local_root: Path, force: bool = False):
     """Recursively mirror a Seafile directory to local_root."""
-    for entry in tqdm(_list_dir(remote_dir)):
+    remote_entries = _list_dir(remote_dir)
+    remote_names = {entry["name"] for entry in remote_entries}
+
+    # Remove local entries that no longer exist on remote
+    if local_root.exists():
+        for local_child in local_root.iterdir():
+            if local_child.name not in remote_names:
+                if local_child.is_dir():
+                    shutil.rmtree(local_child)
+                    print(f"  Removed directory: {local_child}")
+                else:
+                    local_child.unlink()
+                    print(f"  Removed: {local_child}")
+
+    for entry in tqdm(remote_entries, desc=remote_dir):
         remote_entry = f"{remote_dir}/{entry['name']}"
         local_entry  = local_root / entry["name"]
         if entry["type"] == "dir":
-            _sync_dir(remote_entry, local_entry)
+            _sync_dir(remote_entry, local_entry, force=force)
         else:
-            if not local_entry.exists():   # skip already-downloaded files
-                # print(f"  Downloading {remote_entry}")
+            if not local_entry.exists() or force:
                 _download_file(remote_entry, local_entry)
 
 def ensure_dataset(local_root: Path, remote_path: str = REMOTE_PATH, force: bool = False):
     """
-    Download the dataset from Seafile if it is not already present locally.
-    Set force=True to always re-sync regardless of local state.
+    Sync the dataset from Seafile.
+    Downloads new files, skips existing ones, and removes files no longer on remote.
+    Set force=True to re-download all files regardless of local state.
     """
-    if local_root.exists() and any(local_root.rglob("*")) and not force:
-        print(f"Dataset already present at {local_root}, skipping download.")
-        return
     print(f"Syncing dataset from Seafile: {remote_path} → {local_root}")
-    _sync_dir(remote_path, local_root)
+    _sync_dir(remote_path, local_root, force=force)
     print("Seafile sync complete.")
     
 if __name__ == "__main__":
