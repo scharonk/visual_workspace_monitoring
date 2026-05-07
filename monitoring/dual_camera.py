@@ -502,11 +502,11 @@ def build_info_panel(frame_width, lines):
 			text,
 			(10, y),
 			cv2.FONT_HERSHEY_SIMPLEX,
-			0.7,
+			1.5,
 			color,
 			2,
 		)
-		y += INFO_LINE_HEIGHT 
+		y += INFO_LINE_HEIGHT *2
 
 	return panel
 
@@ -543,7 +543,8 @@ def annotate_frame(frame, depth_frame, camera):
 
 	combined = cv2.addWeighted(frame_wellplate, 1.0, frame_robots, 0.5, 0)
 	combined = cv2.addWeighted(combined, 1.0, frame_reference, 0.35, 0)
-	combined = draw_opentrons_slot_positions(combined, camera, SLOT_MAP)
+	if DRAW_DECK_POSITIONS:
+		combined = draw_opentrons_slot_positions(combined, camera, SLOT_MAP)
 
 	for wp in wellplates:
 		center = wp.get("center")
@@ -562,7 +563,7 @@ def annotate_frame(frame, depth_frame, camera):
 
 	status = (
 		f"{camera['name']} [{camera['serial'][-4:]}] | "
-		f"Roboter: {len(robots)}/{len(ROBOTERS)} | Wellplates: {len(wellplates)}"
+		f"Roboter: {len(robots)}/{len(ROBOTERS)}"
 	)
 	info_lines = [(status, (30, 30, 30))]
 
@@ -581,10 +582,10 @@ def annotate_frame(frame, depth_frame, camera):
 		text = f"Robot {robot_id} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
 		info_lines.append((text, (0, 80, 0)))
 
-	for wp in wellplates[:3]:
+	for wp in wellplates[:10]:
 		center = wp.get("center")
 		if "slot_id" in wp:
-			text = f"{wp['class']} center={center} -> Slot {wp['slot_id']} ({wp['slot_distance_m'] * 1000:.0f} mm)"
+			text = f"{wp['class']} -> Slot {wp['slot_id']}"
 		elif "center_world" in wp:
 			world = wp["center_world"]
 			text = f"{wp['class']} center={center} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
@@ -692,6 +693,10 @@ def main():
 			key = cv2.waitKey(1) & 0xFF
 			if key == ord("q"):
 				break
+			elif key == ord("d"):
+				DRAW_DECK_POSITIONS = not DRAW_DECK_POSITIONS
+				state = "ON" if DRAW_DECK_POSITIONS else "OFF"
+				print(f"Deck positions: {state}")
 
 	finally:
 		executor.shutdown(wait=False)
@@ -705,4 +710,5 @@ if __name__ == "__main__":
 	RUNTIME_CONFIG = {}
 	SLOT_MAP = None
 	ROBOT_FROM_WORLD_CACHE = None
+	DRAW_DECK_POSITIONS = True
 	main()
