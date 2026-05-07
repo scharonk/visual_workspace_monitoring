@@ -34,14 +34,20 @@ def resolve_project_path(path_value):
 # -------------------------------
 
 ROBOTERS = load_robot_markers()
+ROBOT_DETECTORS = {
+    robot_id: cv2.aruco.ArucoDetector(
+        cv2.aruco.getPredefinedDictionary(robot_info["dict"]),
+        cv2.aruco.DetectorParameters(),
+    )
+    for robot_id, robot_info in ROBOTERS.items()
+}
 
 def detect_robots_pose(frame, camera_matrix, dist_coeffs):
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     robots_detected = {}
 
     for robot_id, robot_info in ROBOTERS.items():
-        aruco_dict = cv2.aruco.getPredefinedDictionary(robot_info["dict"])
-        detector = cv2.aruco.ArucoDetector(aruco_dict, cv2.aruco.DetectorParameters())
+        detector = ROBOT_DETECTORS[robot_id]
         corners, ids, _ = detector.detectMarkers(gray)
 
         if ids is None:

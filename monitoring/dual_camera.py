@@ -1,3 +1,4 @@
+import concurrent.futures
 import cv2
 import numpy as np
 import json
@@ -39,6 +40,7 @@ INFO_TOP_PADDING = 14
 INFO_BOTTOM_PADDING = 12
 INFO_MAX_LINES = 20
 OPENTRONS_ROBOT_ID = 4
+REFERENCE_DETECTOR = None
 
 
 def resolve_project_path(path_value):
@@ -284,9 +286,7 @@ def detect_reference_marker(frame, camera_matrix, dist_coeffs):
 	Schätzt die Pose eines festen Referenzmarkers, der das Weltkoordinatensystem definiert.
 	"""
 	gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-	marker_dict = cv2.aruco.getPredefinedDictionary(REFERENCE_MARKER["dict"])
-	detector = cv2.aruco.ArucoDetector(marker_dict, cv2.aruco.DetectorParameters())
-	corners, ids, _ = detector.detectMarkers(gray)
+	corners, ids, _ = REFERENCE_DETECTOR.detectMarkers(gray)
 
 	if ids is None:
 		return frame, None
@@ -639,12 +639,17 @@ def main():
 	global REFERENCE_MARKER
 	global SLOT_MAP
 	global ROBOT_FROM_WORLD_CACHE
+	global REFERENCE_DETECTOR
 
 	RUNTIME_CONFIG = load_runtime_config()
 	DISPLAY_MAX_WIDTH = int(RUNTIME_CONFIG["display"].get("max_width", DISPLAY_MAX_WIDTH))
 	DISPLAY_MAX_HEIGHT = int(RUNTIME_CONFIG["display"].get("max_height", DISPLAY_MAX_HEIGHT))
 	REFERENCE_MARKER = normalize_reference_marker_config(
 		deep_merge(REFERENCE_MARKER, RUNTIME_CONFIG.get("reference_marker", {}))
+	)
+	REFERENCE_DETECTOR = cv2.aruco.ArucoDetector(
+		cv2.aruco.getPredefinedDictionary(REFERENCE_MARKER["dict"]),
+		cv2.aruco.DetectorParameters(),
 	)
 
 	MODEL = load_wellplate_model()
@@ -654,17 +659,26 @@ def main():
 	window_name = "Sterilbank Dual Camera"
 	cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
+	executor = concurrent.futures.ThreadPoolExecutor(max_workers=len(cameras))
 	try:
 		while True:
-			processed_frames = []
+			frame_pairs = []
+			all_ok = True
 			for camera in cameras:
 				frame, depth_frame = get_aligned_frames(camera["pipeline"], camera["aligner"])
 				if frame is None or depth_frame is None:
+					all_ok = False
 					break
-				processed_frames.append(annotate_frame(frame, depth_frame, camera))
+				frame_pairs.append((camera, frame, depth_frame))
 
-			if len(processed_frames) != len(cameras):
+			if not all_ok:
 				continue
+
+			futures = [
+				executor.submit(annotate_frame, frame, depth_frame, camera)
+				for camera, frame, depth_frame in frame_pairs
+			]
+			processed_frames = [f.result() for f in futures]
 
 			combined_view = build_display_grid(processed_frames)
 			display_frame = resize_for_display(
@@ -680,6 +694,7 @@ def main():
 				break
 
 	finally:
+		executor.shutdown(wait=False)
 		for camera in cameras:
 			camera["pipeline"].stop()
 		cv2.destroyAllWindows()
