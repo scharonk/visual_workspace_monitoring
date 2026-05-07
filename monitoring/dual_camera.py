@@ -628,6 +628,7 @@ def main():
 	if len(devices) < 2:
 		raise RuntimeError("Es wurden weniger als zwei RealSense-Kameras gefunden.")
 
+	global DRAW_DECK_POSITIONS
 	selected_devices = devices[:2]
 	print("Verwende folgende RealSense-Kameras:")
 	for device in selected_devices:
