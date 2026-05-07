@@ -8,12 +8,12 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff"}
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = SCRIPT_DIR.parent
-DEFAULT_CAPTURE_ROOTS = [PROJECT_ROOT / "dataset_old"]
-DEFAULT_DATASET_ROOT = SCRIPT_DIR / "dataset_old"
-DEFAULT_MERGED_ROOT = SCRIPT_DIR / "dataset_old" / "_merged"
+DEFAULT_CAPTURE_ROOTS = [PROJECT_ROOT / "dataset"]
+DEFAULT_DATASET_ROOT = SCRIPT_DIR / "dataset"
+DEFAULT_MERGED_ROOT = SCRIPT_DIR / "dataset" / "_merged"
 DEFAULT_TRAIN_RATIO = 0.8
 DEFAULT_SEED = 42
-DEFAULT_CLASSES_FILE = PROJECT_ROOT / "dataset_old" / "classes.txt"
+DEFAULT_CLASSES_FILE = PROJECT_ROOT / "dataset" / "classes.txt"
 DEFAULT_MODEL = str(SCRIPT_DIR / "yolov8s-world.pt")
 DEFAULT_EPOCHS = 20
 DEFAULT_IMGSZ = 640
