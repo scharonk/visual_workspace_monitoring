@@ -3,7 +3,7 @@ from pathlib import Path
 from ultralytics import YOLO
 
 DEFAULT_DATA_YAML = Path("yolo_prep/data.yaml")
-DEFAULT_MODEL_PATH = "yolo_prep/yolov8n.pt"
+DEFAULT_MODEL_PATH = "yolo_prep/yolov8s-world.pt"
 DEFAULT_EPOCHS = 10
 DEFAULT_IMGSZ = 640
 DEFAULT_BATCH = 16

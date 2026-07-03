@@ -1,3 +1,4 @@
+import concurrent.futures
 import cv2
 import numpy as np
 import json
@@ -25,8 +26,9 @@ from realsense_stream import (
 	list_realsense_devices,
 )
 
-CONFIG_PATH = Path(__file__).resolve().parent.parent / "camera_config.json"
-SLOT_MAP_PATH = Path(__file__).with_name("opentrons_slot_map.json")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+CONFIG_PATH = PROJECT_ROOT / "configurations" / "camera_config.json"
+SLOT_MAP_PATH = PROJECT_ROOT / "configurations" / "opentrons_slot_map.json"
 
 
 DISPLAY_MAX_WIDTH = 1600
@@ -36,8 +38,19 @@ REFERENCE_MARKER = load_reference_marker()
 INFO_LINE_HEIGHT = 28
 INFO_TOP_PADDING = 14
 INFO_BOTTOM_PADDING = 12
-INFO_MAX_LINES = 8
+INFO_MAX_LINES = 20
 OPENTRONS_ROBOT_ID = 4
+REFERENCE_DETECTOR = None
+
+
+def resolve_project_path(path_value):
+	path = Path(path_value)
+	if path.is_absolute():
+		return path
+	candidate = (PROJECT_ROOT / path).resolve()
+	if candidate.exists():
+		return candidate
+	return path
 
 
 def print_exposure_state(profile, serial):
@@ -80,6 +93,7 @@ def load_slot_map(slot_map_path=SLOT_MAP_PATH):
 	"""
 	Laedt eine Deck-Slot-Map fuer den Opentrons-Roboter.
 	"""
+	slot_map_path = resolve_project_path(slot_map_path)
 	if not slot_map_path.exists():
 		print(f"Hinweis: Slot-Map nicht gefunden: {slot_map_path} (Slot-Zuordnung deaktiviert)")
 		return None
@@ -177,6 +191,7 @@ def load_runtime_config(config_path=CONFIG_PATH):
 	"""
 	Laedt die Laufzeitkonfiguration aus camera_config.json.
 	"""
+	config_path = resolve_project_path(config_path)
 	if not config_path.exists():
 		return {
 			"display": {"max_width": DISPLAY_MAX_WIDTH, "max_height": DISPLAY_MAX_HEIGHT},
@@ -200,7 +215,6 @@ def load_runtime_config(config_path=CONFIG_PATH):
 	print(f"Lade Kamera-Konfiguration: {config_path}")
 	with config_path.open("r", encoding="utf-8") as handle:
 		config = json.load(handle)
-
 	config.setdefault("display", {})
 	config.setdefault("reference_marker", {})
 	config.setdefault("default_camera", {})
@@ -272,9 +286,7 @@ def detect_reference_marker(frame, camera_matrix, dist_coeffs):
 	Schätzt die Pose eines festen Referenzmarkers, der das Weltkoordinatensystem definiert.
 	"""
 	gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-	marker_dict = cv2.aruco.getPredefinedDictionary(REFERENCE_MARKER["dict"])
-	detector = cv2.aruco.ArucoDetector(marker_dict, cv2.aruco.DetectorParameters())
-	corners, ids, _ = detector.detectMarkers(gray)
+	corners, ids, _ = REFERENCE_DETECTOR.detectMarkers(gray)
 
 	if ids is None:
 		return frame, None
@@ -490,11 +502,11 @@ def build_info_panel(frame_width, lines):
 			text,
 			(10, y),
 			cv2.FONT_HERSHEY_SIMPLEX,
-			0.7,
+			1.5,
 			color,
 			2,
 		)
-		y += INFO_LINE_HEIGHT 
+		y += INFO_LINE_HEIGHT *2
 
 	return panel
 
@@ -531,7 +543,8 @@ def annotate_frame(frame, depth_frame, camera):
 
 	combined = cv2.addWeighted(frame_wellplate, 1.0, frame_robots, 0.5, 0)
 	combined = cv2.addWeighted(combined, 1.0, frame_reference, 0.35, 0)
-	combined = draw_opentrons_slot_positions(combined, camera, SLOT_MAP)
+	if DRAW_DECK_POSITIONS:
+		combined = draw_opentrons_slot_positions(combined, camera, SLOT_MAP)
 
 	for wp in wellplates:
 		center = wp.get("center")
@@ -550,7 +563,7 @@ def annotate_frame(frame, depth_frame, camera):
 
 	status = (
 		f"{camera['name']} [{camera['serial'][-4:]}] | "
-		f"Roboter: {len(robots)}/{len(ROBOTERS)} | Wellplates: {len(wellplates)}"
+		f"Roboter: {len(robots)}/{len(ROBOTERS)}"
 	)
 	info_lines = [(status, (30, 30, 30))]
 
@@ -569,10 +582,10 @@ def annotate_frame(frame, depth_frame, camera):
 		text = f"Robot {robot_id} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
 		info_lines.append((text, (0, 80, 0)))
 
-	for wp in wellplates[:3]:
+	for wp in wellplates[:10]:
 		center = wp.get("center")
 		if "slot_id" in wp:
-			text = f"{wp['class']} center={center} -> Slot {wp['slot_id']} ({wp['slot_distance_m'] * 1000:.0f} mm)"
+			text = f"{wp['class']} -> Slot {wp['slot_id']}"
 		elif "center_world" in wp:
 			world = wp["center_world"]
 			text = f"{wp['class']} center={center} world=({world[0]:.3f}, {world[1]:.3f}, {world[2]:.3f})m"
@@ -615,6 +628,7 @@ def main():
 	if len(devices) < 2:
 		raise RuntimeError("Es wurden weniger als zwei RealSense-Kameras gefunden.")
 
+	global DRAW_DECK_POSITIONS
 	selected_devices = devices[:2]
 	print("Verwende folgende RealSense-Kameras:")
 	for device in selected_devices:
@@ -627,12 +641,17 @@ def main():
 	global REFERENCE_MARKER
 	global SLOT_MAP
 	global ROBOT_FROM_WORLD_CACHE
+	global REFERENCE_DETECTOR
 
 	RUNTIME_CONFIG = load_runtime_config()
 	DISPLAY_MAX_WIDTH = int(RUNTIME_CONFIG["display"].get("max_width", DISPLAY_MAX_WIDTH))
 	DISPLAY_MAX_HEIGHT = int(RUNTIME_CONFIG["display"].get("max_height", DISPLAY_MAX_HEIGHT))
 	REFERENCE_MARKER = normalize_reference_marker_config(
 		deep_merge(REFERENCE_MARKER, RUNTIME_CONFIG.get("reference_marker", {}))
+	)
+	REFERENCE_DETECTOR = cv2.aruco.ArucoDetector(
+		cv2.aruco.getPredefinedDictionary(REFERENCE_MARKER["dict"]),
+		cv2.aruco.DetectorParameters(),
 	)
 
 	MODEL = load_wellplate_model()
@@ -642,17 +661,26 @@ def main():
 	window_name = "Sterilbank Dual Camera"
 	cv2.namedWindow(window_name, cv2.WINDOW_NORMAL)
 
+	executor = concurrent.futures.ThreadPoolExecutor(max_workers=len(cameras))
 	try:
 		while True:
-			processed_frames = []
+			frame_pairs = []
+			all_ok = True
 			for camera in cameras:
 				frame, depth_frame = get_aligned_frames(camera["pipeline"], camera["aligner"])
 				if frame is None or depth_frame is None:
+					all_ok = False
 					break
-				processed_frames.append(annotate_frame(frame, depth_frame, camera))
+				frame_pairs.append((camera, frame, depth_frame))
 
-			if len(processed_frames) != len(cameras):
+			if not all_ok:
 				continue
+
+			futures = [
+				executor.submit(annotate_frame, frame, depth_frame, camera)
+				for camera, frame, depth_frame in frame_pairs
+			]
+			processed_frames = [f.result() for f in futures]
 
 			combined_view = build_display_grid(processed_frames)
 			display_frame = resize_for_display(
@@ -666,8 +694,13 @@ def main():
 			key = cv2.waitKey(1) & 0xFF
 			if key == ord("q"):
 				break
+			elif key == ord("d"):
+				DRAW_DECK_POSITIONS = not DRAW_DECK_POSITIONS
+				state = "ON" if DRAW_DECK_POSITIONS else "OFF"
+				print(f"Deck positions: {state}")
 
 	finally:
+		executor.shutdown(wait=False)
 		for camera in cameras:
 			camera["pipeline"].stop()
 		cv2.destroyAllWindows()
@@ -678,4 +711,5 @@ if __name__ == "__main__":
 	RUNTIME_CONFIG = {}
 	SLOT_MAP = None
 	ROBOT_FROM_WORLD_CACHE = None
+	DRAW_DECK_POSITIONS = True
 	main()

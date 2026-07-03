@@ -17,19 +17,37 @@ from realsense_stream import (
     pixel_to_3d,
 )
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+
+
+def resolve_project_path(path_value):
+    path = Path(path_value)
+    if path.is_absolute():
+        return path
+    candidate = (PROJECT_ROOT / path).resolve()
+    if candidate.exists():
+        return candidate
+    return path
+
 # -------------------------------
 # Roboter mit unterschiedlichen Markern
 # -------------------------------
 
 ROBOTERS = load_robot_markers()
+ROBOT_DETECTORS = {
+    robot_id: cv2.aruco.ArucoDetector(
+        cv2.aruco.getPredefinedDictionary(robot_info["dict"]),
+        cv2.aruco.DetectorParameters(),
+    )
+    for robot_id, robot_info in ROBOTERS.items()
+}
 
 def detect_robots_pose(frame, camera_matrix, dist_coeffs):
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
     robots_detected = {}
 
     for robot_id, robot_info in ROBOTERS.items():
-        aruco_dict = cv2.aruco.getPredefinedDictionary(robot_info["dict"])
-        detector = cv2.aruco.ArucoDetector(aruco_dict, cv2.aruco.DetectorParameters())
+        detector = ROBOT_DETECTORS[robot_id]
         corners, ids, _ = detector.detectMarkers(gray)
 
         if ids is None:
@@ -81,17 +99,18 @@ def detect_robots_pose(frame, camera_matrix, dist_coeffs):
 # YOLO für Wellplates
 # -------------------------------
 
-WELLPLATE_MODEL_PATH = Path(__file__).resolve().parent.parent / "best.pt"
+WELLPLATE_MODEL_PATH = "yolo_prep\\runs\\detect\\prep_train22\\weights\\best.pt"
 WELLPLATE_CONF = 0.5
 DISPLAY_MAX_WIDTH = 1280    
 DISPLAY_MAX_HEIGHT = 720
 
-SLOT_MAP_PATH = Path(__file__).resolve().parent / "opentrons_slot_map.json"
+SLOT_MAP_PATH = PROJECT_ROOT / "configurations" / "opentrons_slot_map.json"
 OPENTRONS_ROBOT_ID = 4   # ArUco marker ID for the Opentrons robot
 
 
-def load_slot_map(path: Path = SLOT_MAP_PATH):
+def load_slot_map(path=SLOT_MAP_PATH):
     """Load Opentrons slot positions (mm) from JSON and convert to metres."""
+    path = resolve_project_path(path)
     data = json.loads(path.read_text(encoding="utf-8"))
     slots = []
     for slot in data["slots"]:
@@ -255,10 +274,10 @@ def detect_wellplates(frame, model, conf=WELLPLATE_CONF, depth_frame=None, rs_in
             bbox_center = (int((x1 + x2) / 2), int((y1 + y2) / 2))
 
             raw_mask = None
-            if masks is not None and idx < len(masks):
-                raw_mask = masks[idx].cpu().numpy()
-            else:
-                raw_mask = _segment_detection_fallback(frame, (x1, y1, x2, y2))
+            # if masks is not None and idx < len(masks):
+            #     raw_mask = masks[idx].cpu().numpy()
+            # else:
+            #     raw_mask = _segment_detection_fallback(frame, (x1, y1, x2, y2))
 
             center, contour, area_px = _mask_to_center_and_contour(raw_mask, frame.shape)
             if center is None:
